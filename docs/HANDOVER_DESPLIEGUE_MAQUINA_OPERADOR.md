@@ -36,6 +36,10 @@ misma máquina. El control se apoya en tres capas:
 | 5 | Copiar el Modelo B oficial que ya tiene el operador y guardar la firma según [§3.5](INSTALACION.md#35-preparar-la-constancia-y-el-registro) | el papeleo de prueba genera la constancia y la fila del registro con la firma |
 | 6 | Solo si se expone: `VISTOBUENO_API_TOKEN` + `VISTOBUENO_HOST` + el host del peer en `VISTOBUENO_HOSTS` | peer remoto sin token → `403`; con token y host listado → `200`; con token pero host no listado → `400` |
 
+> El lanzador fija `127.0.0.1`. Para exponer la API hay que arrancar
+> `uvicorn` directamente con `VISTOBUENO_HOST` y el token; no lo hagas en
+> la instalación estándar de la biblioteca.
+
 Verificación local:
 
 ```bash

@@ -153,15 +153,17 @@ con TI la habilitación de WSL y comprueba que Ubuntu quede disponible
 para la cuenta del operador.
 
 En Windows, busca **PowerShell** en Inicio. Haz clic derecho y elige
-**Ejecutar como administrador**. Si Ubuntu aún no está instalado, ejecuta:
+**Ejecutar como administrador**. Si aún no tienes una distro de Ubuntu,
+ejecuta:
 
 ```powershell
 wsl --install -d Ubuntu
 ```
 
-Reinicia Windows si se solicita. Abre **Ubuntu** desde Inicio. En el primer
-arranque, crea un usuario y una contraseña de Ubuntu. La contraseña no se
-muestra al escribir. Guárdala para los comandos que empiezan con `sudo`.
+Reinicia Windows si se solicita. Abre la distro de Ubuntu desde Inicio. En
+el primer arranque, crea un usuario y una contraseña de Ubuntu. La
+contraseña no se muestra al escribir. Guárdala para los comandos que
+empiezan con `sudo`.
 
 En **PowerShell**, ejecuta:
 
@@ -169,12 +171,13 @@ En **PowerShell**, ejecuta:
 wsl -l -v
 ```
 
-La fila **Ubuntu** debe mostrar **2** en la columna **VERSION**. Si muestra
-**1**, TI puede convertir esa instalación con `wsl --set-version Ubuntu 2`.
-Si Ubuntu contiene trabajo previo, haz una copia antes de convertirlo.
-Anota el nombre exacto de la distro. El acceso directo usa `Ubuntu`; si la
-fila muestra otro nombre (por ejemplo, `Ubuntu-24.04`), cambia el valor de
-`DISTRO` en `VistoBueno.bat` por ese nombre.
+La distro que usarás debe mostrar **2** en la columna **VERSION**. Si
+muestra **1**, TI puede convertirla con `wsl --set-version <nombre> 2`,
+donde `<nombre>` es el nombre exacto de la fila. Si la distro contiene
+trabajo previo, haz una copia antes de convertirla. Anota el nombre exacto:
+el acceso directo usa `Ubuntu` por defecto. Si tu distro se llama de otra
+forma (por ejemplo, `Ubuntu-24.04`), cambia el valor de `DISTRO` en
+`VistoBueno.bat` (§3.7).
 [Guía oficial de WSL](https://learn.microsoft.com/es-es/windows/wsl/install)
 
 ### 3.2 Instalar Nix
@@ -296,6 +299,8 @@ En el **Explorador de Windows**:
 
 1. Copia `VistoBueno.bat`. Escribe `%LOCALAPPDATA%` en la barra de direcciones
    y pulsa **Enter**. Crea la carpeta **VistoBueno** y pega el archivo dentro.
+   Si tu distro no se llama `Ubuntu`, abre el archivo copiado y cambia
+   `DISTRO` por el nombre exacto (§3.1).
 2. Haz clic derecho en `VistoBueno.bat` y elige **Mostrar más opciones →
    Enviar a → Escritorio (crear acceso directo)**. Puedes cambiar el nombre
    del acceso directo a **VistoBueno**.
@@ -305,8 +310,8 @@ En el **Explorador de Windows**:
 
 El acceso directo inicia la distro configurada en `VistoBueno.bat` (por
 defecto, **Ubuntu**) y espera el proyecto en `~/vistobueno`. Después de
-actualizar, vuelve a copiar el `.bat` desde la
-versión instalada si el archivo cambió y reconstruye la pantalla (§3.4).
+actualizar, vuelve a copiar el `.bat` desde el proyecto si el archivo
+cambió y reconstruye la pantalla (§3.4).
 Para iniciar a mano y ver si hay un error, ejecuta en **Ubuntu**:
 
 ```bash
@@ -322,10 +327,11 @@ Mientras el comando esté abierto, entra a `http://localhost:8000/` desde
 > directo con el icono `vistobueno.ico`. Requiere permitir la ejecución
 > del script en PowerShell; el método manual de arriba no lo necesita.
 
-> **Seguridad**: no expongas el puerto 8000 a la red ni uses
-> `VISTOBUENO_HOST=0.0.0.0`. La API maneja datos personales y por diseño
-> escucha solo en loopback. Para acceso desde otro equipo, usa el token y
-> `VISTOBUENO_HOSTS` (ver el handover de despliegue).
+> **Seguridad**: el lanzador escucha solo en loopback (`127.0.0.1`). No
+> expongas el puerto 8000 a la red ni uses `VISTOBUENO_HOST=0.0.0.0`: la
+> API maneja datos personales. Si TI necesita acceso desde otro equipo,
+> revisa el handover de despliegue (token, `VISTOBUENO_HOST` y
+> `VISTOBUENO_HOSTS`).
 
 ### 3.8 Primera prueba en el equipo de la biblioteca
 
@@ -478,7 +484,7 @@ con el repositorio de la UNT durante la prueba de §3.8.
 | `403` desde el navegador en WSL | La conexión no llega como local | Usa `http://localhost:8000/`. Pide a TI que revise el acceso local de WSL si persiste. |
 | `skipped` en la suite | Faltan `recursos/` y/o `frontend/dist` | Es esperado; ver §2.3 |
 | El lanzador indica que falta la pantalla | Falta `frontend/dist/index.html` | Ejecuta el paso §3.4 y vuelve a abrir el acceso directo. |
-| El acceso directo no inicia | La distro `Ubuntu` no está disponible, Nix no se carga o falta el proyecto | Comprueba §3.1 a §3.4. Si tu distro tiene otro nombre, ajústalo en `VistoBueno.bat`. Usa el arranque manual de §3.7 para ver el mensaje. |
+| El acceso directo no inicia | La distro configurada no está disponible, Nix no se carga o falta el proyecto | Comprueba §3.1 a §3.4. Si tu distro tiene otro nombre, ajústalo en `VistoBueno.bat`. Usa el arranque manual de §3.7 para ver el mensaje. |
 | Constancia o registro no disponible | Falta la plantilla o el nombre de FIRMA | Revisa §3.5 y vuelve a abrir el acceso directo. |
 | La página no abre tras iniciar Ubuntu | El servicio no está listo o WSL no reenvía el puerto | Comprueba el mensaje del lanzador. Si Ubuntu tampoco inicia y no hay trámites abiertos, TI puede reiniciar WSL con `wsl --shutdown` desde PowerShell. Conserva el puerto 8000 y el acceso local. |
 | `ZoneInfoNotFoundError` al iniciar en Windows nativo | Falta `tzdata` | Repite la instalación de dependencias de §4.2. |
