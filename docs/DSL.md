@@ -125,11 +125,12 @@ atributo_xml:
   apunta al primero.
 - `eq` compara el primer valor del atributo; `all_eq` todos; `contains`
   subcadena (con `ignore_case`).
-- `tolerancia` (entero, opcional) permite `eq`/`all_eq` numéricos con un
+- `tolerancia` (número, opcional) permite `eq`/`all_eq` numéricos con un
   desvío máximo: el valor cumple si `|valor - esperado| <= tolerancia`.
   Se usa p. ej. en `sangria_parrafo` (esperado 720 twips, tolerancia 12) para
-  aceptar los 708/709 twips (~1.25 cm) de las plantillas oficiales. Si el
-  valor o el esperado no son numéricos, se compara por igualdad exacta.
+  aceptar los 708/709 twips (~1.25 cm) de las plantillas oficiales, y en los
+  márgenes (esperado 1417.32 twips, tolerancia 1) para aceptar 1417 y 1418.
+  Si el valor o el esperado no son numéricos, se compara por igualdad exacta.
 - `contexto: cuerpo` restringe la consulta al cuerpo real (entre el heading
   "Introducción" y el de "Referencias"/"Bibliografía"/"Anexos") y excluye
   títulos, párrafos vacíos y líneas de caption `Nota.`/`Fuente.`.
