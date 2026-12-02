@@ -129,6 +129,38 @@ def test_entrada_invalida_no_modifica_el_guardado(local):
     assert not configuracion.CONFIG_FILE.exists()
 
 
+@pytest.mark.parametrize(
+    "direccion", ["http://localhost:abc", "http://localhost:65536", "http://localhost:0"]
+)
+def test_rechaza_puertos_invalidos_de_ollama(local, direccion):
+    respuesta = local.patch("/configuracion", json={"OLLAMA_URL": direccion}, headers=CABECERAS)
+    assert respuesta.status_code == 422
+    assert not configuracion.CONFIG_FILE.exists()
+
+
+@pytest.mark.parametrize("direccion", ["http://localhost", "http://[::1]:11434"])
+def test_acepta_direcciones_validas_de_ollama(local, direccion):
+    respuesta = local.patch("/configuracion", json={"OLLAMA_URL": direccion}, headers=CABECERAS)
+    assert respuesta.status_code == 200
+    assert LLMConfig.desde_entorno().url == direccion
+
+
+def test_rechaza_vigencias_incompatibles_sin_cambiar_los_ajustes(local, monkeypatch):
+    autofill, tramite = configuracion.TTL_AUTORRELLENO, configuracion.TTL_TRAMITE
+    assert local.patch("/configuracion", json={tramite: "60"}, headers=CABECERAS).status_code == 422
+    cambios = {autofill: "30", tramite: "60"}
+    assert local.patch("/configuracion", json=cambios, headers=CABECERAS).status_code == 200
+    assert (
+        local.patch("/configuracion", json={autofill: None}, headers=CABECERAS).status_code == 422
+    )
+    assert configuracion.valor(autofill) == "30"
+    monkeypatch.setenv(autofill, "120")
+    assert local.patch("/configuracion", json={tramite: "90"}, headers=CABECERAS).status_code == 422
+    assert (
+        local.patch("/configuracion", json={tramite: "120"}, headers=CABECERAS).status_code == 200
+    )
+
+
 def test_guarda_modelo_b_y_rechaza_documento_sin_campos(local, tmp_path):
     path = tmp_path / "modelo-para-cargar.docx"
 
@@ -146,11 +178,27 @@ def test_guarda_modelo_b_y_rechaza_documento_sin_campos(local, tmp_path):
         )
 
     assert cargar([]).status_code == 422
-    respuesta = cargar(["TESIS__TSP", "N_MATRIC", "DIRECCION_URL"])
+    assert cargar(["TESIS__TSP", "N_MATRIC", "DIRECCION_URL"]).status_code == 422
+    assert not configuracion.MODELO_SUBIDO.exists()
+    campos = [
+        "TESIS__TSP",
+        "BACHILLER__LICENCIADO",
+        "N_MATRIC",
+        "DD",
+        "MM",
+        "AA",
+        "HORA",
+        "AÑO",
+        "DIRECCION_URL",
+        "FECHA_DEL_DOC",
+        "ESCUELAS",
+    ]
+    assert cargar([*campos[1:], "TESIS__TSP_ADICIONAL"]).status_code == 422
+    respuesta = cargar(campos)
     assert respuesta.status_code == 200, respuesta.text
     assert respuesta.json()["modelo_listo"]
     assert _ruta_plantilla_constancia() == configuracion.MODELO_SUBIDO
-    assert cargar([]).status_code == 422
+    assert cargar(campos[1:]).status_code == 422
     assert configuracion.modelo_valido(_ruta_plantilla_constancia())
 
 

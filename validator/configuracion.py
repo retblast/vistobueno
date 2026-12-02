@@ -16,12 +16,17 @@ from docx import Document
 from docx.opc.exceptions import PackageNotFoundError
 from lxml import etree
 
+from .buzon import TTL_AUTORRELLENO_POR_DEFECTO, TTL_TRAMITE_POR_DEFECTO
+from .constancia import modelo_b_completo
+
 RECURSOS = Path(__file__).resolve().parent.parent / "recursos"
 CONFIG_FILE = RECURSOS / "configuracion.local.json"
 MODELO_SUBIDO = RECURSOS / "modelo-b-local.docx"
 MODELO_OFICIAL = RECURSOS / "TESIS DIGITAL MODELO B-2026.docx"
 FIRMA = "VISTOBUENO_FIRMA"
 MODELO = "VISTOBUENO_PLANTILLA_CONSTANCIA"
+TTL_AUTORRELLENO = "VISTOBUENO_TTL_AUTORRELLENO_SEG"
+TTL_TRAMITE = "VISTOBUENO_TTL_TRAMITE_SEG"
 _LOCK = RLock()
 
 
@@ -235,13 +240,18 @@ def _normalizar(campo: Campo, value: str) -> str:
             if (
                 url.scheme in {"http", "https"}
                 and url.hostname
+                and not any(c.isspace() for c in url.netloc)
+                and not url.netloc.endswith(":")
+                and (url.port is None or url.port > 0)
                 and url.username is None
                 and not (url.query or url.fragment)
             ):
                 return value
         except ValueError:
             pass
-        raise ValueError(f"{campo.etiqueta}. Use una dirección HTTP o HTTPS sin credenciales.")
+        raise ValueError(
+            f"{campo.etiqueta}. Use una dirección HTTP o HTTPS con un puerto válido y sin credenciales."
+        )
     if campo.nombre == MODELO and not modelo_valido(Path(value)):
         raise ValueError("La ruta debe apuntar a la copia oficial del Modelo B.")
     return value
@@ -259,6 +269,21 @@ def _guardar_archivo(destino: Path, contenido: bytes) -> None:
             temporal.unlink(missing_ok=True)
 
 
+def duracion_positiva(raw: str) -> float | None:
+    try:
+        numero = float(raw)
+    except ValueError:
+        return None
+    return numero if math.isfinite(numero) and numero > 0 else None
+
+
+def _validar_vigencias(config: dict[str, str]) -> None:
+    relleno = duracion_positiva(os.environ.get(TTL_AUTORRELLENO, config.get(TTL_AUTORRELLENO, "")))
+    tramite = duracion_positiva(os.environ.get(TTL_TRAMITE, config.get(TTL_TRAMITE, "")))
+    if (tramite or TTL_TRAMITE_POR_DEFECTO) < (relleno or TTL_AUTORRELLENO_POR_DEFECTO):
+        raise ValueError("La vigencia del trámite debe ser igual o mayor que la del autorrelleno.")
+
+
 def guardar(cambios: dict[str, str | None]) -> None:
     with _LOCK:
         config = _leer()
@@ -269,6 +294,8 @@ def guardar(cambios: dict[str, str | None]) -> None:
                 config.pop(nombre, None)
             else:
                 config[nombre] = _normalizar(_EDITABLE[nombre], value)
+        if TTL_AUTORRELLENO in cambios or TTL_TRAMITE in cambios:
+            _validar_vigencias(config)
         _guardar_archivo(CONFIG_FILE, json.dumps(config, ensure_ascii=False).encode("utf-8"))
 
 
@@ -283,7 +310,7 @@ def modelo_valido(path: Path) -> bool:
                 return False
             if any(parte.filename.lower().endswith("vbaproject.bin") for parte in partes):
                 return False
-        doc = Document(str(path)).element
+        return modelo_b_completo(Document(str(path)))
     except (
         OSError,
         ValueError,
@@ -294,15 +321,6 @@ def modelo_valido(path: Path) -> bool:
         etree.XMLSyntaxError,
     ):
         return False
-    if doc.tag != "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}document":
-        return False
-    instrucciones = doc.xpath(
-        "//*[local-name()='instrText']/text() | //*[local-name()='fldSimple']/@*[local-name()='instr']"
-    )
-    return all(
-        any("MERGEFIELD" in part and nombre in part for part in instrucciones)
-        for nombre in ("TESIS__TSP", "N_MATRIC", "DIRECCION_URL")
-    )
 
 
 def guardar_modelo(path: Path) -> None:
@@ -310,7 +328,9 @@ def guardar_modelo(path: Path) -> None:
         if MODELO in os.environ:
             raise ValueError("Modelo B está configurado por el administrador.")
         if not modelo_valido(path):
-            raise ValueError("Seleccione el Modelo B oficial con los campos de correspondencia.")
+            raise ValueError(
+                "Seleccione el Modelo B oficial con todos sus campos de correspondencia."
+            )
         config = _leer()
         _guardar_archivo(MODELO_SUBIDO, path.read_bytes())
         if config.get(MODELO) != str(MODELO_SUBIDO):

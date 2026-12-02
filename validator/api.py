@@ -82,6 +82,8 @@ from .api_models import (
 )
 from .asistente import RespuestaIAInvalida, explicar_y_priorizar
 from .buzon import (
+    TTL_AUTORRELLENO_POR_DEFECTO,
+    TTL_TRAMITE_POR_DEFECTO,
     AutoresNoCoinciden,
     Buzon,
     ConfirmacionInvalida,
@@ -1560,23 +1562,19 @@ def _ttl_desde_entorno(nombre: str, defecto: float) -> float:
     bruto = configuracion.valor(nombre).strip()
     if not bruto:
         return defecto
-    try:
-        valor = float(bruto)
-    except ValueError:
+    valor = configuracion.duracion_positiva(bruto)
+    if valor is None:
         logging.getLogger(__name__).warning(
-            "%s='%s' no es un número; se usa %.0f segundos.", nombre, bruto, defecto
-        )
-        return defecto
-    if valor <= 0:
-        logging.getLogger(__name__).warning(
-            "%s=%.0f no es positivo; se usa %.0f segundos.", nombre, valor, defecto
+            "%s no es una duración positiva y finita. Se usa %.0f segundos.", nombre, defecto
         )
         return defecto
     return valor
 
 
-TTL_AUTORRELLENO_SEG = _ttl_desde_entorno("VISTOBUENO_TTL_AUTORRELLENO_SEG", 3600.0)
-TTL_TRAMITE_SEG = _ttl_desde_entorno("VISTOBUENO_TTL_TRAMITE_SEG", 86400.0)
+TTL_AUTORRELLENO_SEG = _ttl_desde_entorno(
+    configuracion.TTL_AUTORRELLENO, TTL_AUTORRELLENO_POR_DEFECTO
+)
+TTL_TRAMITE_SEG = _ttl_desde_entorno(configuracion.TTL_TRAMITE, TTL_TRAMITE_POR_DEFECTO)
 _BUZON = Buzon(
     ttl_autorelleno_segundos=TTL_AUTORRELLENO_SEG,
     ttl_tramite_segundos=TTL_TRAMITE_SEG,

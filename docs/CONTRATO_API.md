@@ -1464,10 +1464,12 @@ además un `Origin` que coincida con el de la aplicación.
 |---|---|
 | `GET /configuracion` | Devuelve el catálogo `campos` y los estados `firma_lista` y `modelo_listo`. |
 | `PATCH /configuracion` | Guarda un objeto con nombres de ajustes y valores de texto. Envía `null` para quitar un valor guardado. |
-| `POST /configuracion/modelo-b` | Recibe el Modelo B oficial como `archivo` en un formulario multipart. Verifica sus campos de correspondencia y guarda una copia local. |
+| `POST /configuracion/modelo-b` | Recibe el Modelo B oficial como `archivo` en un formulario multipart. Verifica todos los campos que el generador debe poder rellenar y guarda una copia local. |
 
 Los valores del entorno tienen prioridad. Los ajustes de vigencia se
-aplican al reiniciar. El catálogo señala los ajustes de arranque,
+aplican al reiniciar. La vigencia del trámite debe ser al menos igual a
+la del autorrelleno. La dirección de Ollama debe tener un puerto válido
+si especifica uno. El catálogo señala los ajustes de arranque,
 compilación y DSpace REST retirado. Los valores de credenciales siempre
 se omiten en la respuesta. Las tres operaciones devuelven el mismo
 catálogo cuando terminan correctamente.

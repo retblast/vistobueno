@@ -292,7 +292,35 @@ def constancias_por_autor(
 _RE_MERGEFIELD = re.compile(r'MERGEFIELD\s+"?([A-Za-zÑñ0-9_]+)"?')
 
 
-def _reemplazar_mergefields(doc: DocumentoDocx, valores: dict[str, str]) -> int:
+CAMPOS_MODELO_B = frozenset(
+    {
+        "TESIS__TSP",
+        "BACHILLER__LICENCIADO",
+        "N_MATRIC",
+        "DD",
+        "MM",
+        "AA",
+        "HORA",
+        "AÑO",
+        "DIRECCION_URL",
+        "FECHA_DEL_DOC",
+        "ESCUELAS",
+    }
+)
+
+
+def modelo_b_completo(doc: DocumentoDocx) -> bool:
+    """Comprueba que el generador puede rellenar todos los campos oficiales.
+
+    Se modifica solo el documento cargado en memoria para la comprobación.
+    """
+    if doc.element.body is None:
+        return False
+    valores = dict.fromkeys(CAMPOS_MODELO_B, "")
+    return _reemplazar_mergefields(doc, valores) == CAMPOS_MODELO_B
+
+
+def _reemplazar_mergefields(doc: DocumentoDocx, valores: dict[str, str]) -> set[str]:
     """Reemplaza cada MERGEFIELD del documento por texto plano con el valor.
 
     Recorre los campos complejos de Word (begin → instrText → separate →
@@ -302,9 +330,9 @@ def _reemplazar_mergefields(doc: DocumentoDocx, valores: dict[str, str]) -> int:
     lleva el valor. Campos desconocidos quedan intactos.
 
     Returns:
-        Cantidad de campos reemplazados.
+        Nombres de los campos reemplazados.
     """
-    reemplazados = 0
+    reemplazados: set[str] = set()
 
     for parrafo in doc.element.body.iter(qn("w:p")):
         estado = "fuera"  # fuera | campo | resultado
@@ -324,9 +352,9 @@ def _reemplazar_mergefields(doc: DocumentoDocx, valores: dict[str, str]) -> int:
                     runs_borrar.append(run)
                 elif tipo == "end" and estado in ("campo", "resultado"):
                     runs_borrar.append(run)
-                    if nombre in valores:
+                    if nombre is not None and nombre in valores:
                         _aplicar_valor(runs_resultado, runs_borrar, valores[nombre])
-                        reemplazados += 1
+                        reemplazados.add(nombre)
                     else:
                         # Campo desconocido: no se toca (sin borrar nada).
                         runs_borrar = []
@@ -354,7 +382,7 @@ def _reemplazar_mergefields(doc: DocumentoDocx, valores: dict[str, str]) -> int:
             nuevo.append(texto)
             fld_simple.addprevious(nuevo)
             fld_simple.getparent().remove(fld_simple)
-            reemplazados += 1
+            reemplazados.add(match.group(1))
 
     return reemplazados
 
