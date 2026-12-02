@@ -279,3 +279,26 @@ def test_error_de_respaldo_conserva_archivo_original(local, tmp_path, monkeypatc
     assert local.post("/configuracion/recuperar", headers=CABECERAS).status_code == 500
     assert configuracion.CONFIG_FILE.read_bytes() == b"{"
     assert not list(tmp_path.glob("configuracion.danada.*.json"))
+
+
+def test_reinicio_pendiente_compara_vigencias_activas_y_guardadas(local, monkeypatch):
+    from validator import api
+
+    relleno, tramite = configuracion.TTL_AUTORRELLENO, configuracion.TTL_TRAMITE
+    monkeypatch.setattr(api, "TTL_AUTORRELLENO_SEG", 3600.0)
+    monkeypatch.setattr(api, "TTL_TRAMITE_SEG", 86400.0)
+
+    respuesta = local.patch(
+        "/configuracion", json={relleno: "300", tramite: "600"}, headers=CABECERAS
+    )
+    assert respuesta.status_code == 200
+    assert respuesta.json()["reinicio_pendiente"]
+    lectura = local.get("/configuracion", headers=CABECERAS).json()
+    assert lectura["reinicio_pendiente"]
+    assert lectura["vigencias_activas"] == {"autorrelleno_seg": 3600.0, "tramite_seg": 86400.0}
+
+    monkeypatch.setattr(api, "TTL_AUTORRELLENO_SEG", 300.0)
+    monkeypatch.setattr(api, "TTL_TRAMITE_SEG", 600.0)
+    lectura = local.get("/configuracion", headers=CABECERAS).json()
+    assert not lectura["reinicio_pendiente"]
+    assert lectura["vigencias_activas"] == {"autorrelleno_seg": 300.0, "tramite_seg": 600.0}

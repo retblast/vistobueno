@@ -85,6 +85,7 @@ function valoresIniciales(datos) {
 
 export default function Configuracion({ onBack }) {
   const archivoModelo = useRef(null)
+  const salida = useRef(null)
   const [estado, setEstado] = useState(null)
   const [valores, setValores] = useState({})
   const [cambios, setCambios] = useState({})
@@ -92,6 +93,23 @@ export default function Configuracion({ onBack }) {
   const [ocupado, setOcupado] = useState(false)
   const [mensaje, setMensaje] = useState('')
   const [error, setError] = useState('')
+  const [confirmarSalida, setConfirmarSalida] = useState(false)
+  const hayAjustes = Object.keys(cambios).length > 0
+  const hayCambios = hayAjustes || Boolean(modelo)
+
+  useEffect(() => {
+    if (!hayCambios) return
+    function avisar(event) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', avisar)
+    return () => window.removeEventListener('beforeunload', avisar)
+  }, [hayCambios])
+
+  useEffect(() => {
+    if (confirmarSalida) salida.current?.focus()
+  }, [confirmarSalida])
 
   function cargar(datos) {
     setEstado(datos)
@@ -132,44 +150,53 @@ export default function Configuracion({ onBack }) {
     }
   }
 
+  async function guardarAjustes() {
+    const datos = await consultar('', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cambios),
+    })
+    cargar(datos)
+    setMensaje('Ajustes guardados.')
+  }
+
   async function guardar(event) {
     event.preventDefault()
+    const volver = event.nativeEvent.submitter?.value === 'volver'
     await ejecutar(async () => {
-      const reinicio = estado.campos.some((campo) =>
-        campo.modo === 'reinicio' && Object.hasOwn(cambios, campo.nombre))
-      const datos = await consultar('', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(cambios),
-      })
-      cargar(datos)
-      setMensaje(reinicio ? 'Ajustes guardados. Cierre y vuelva a abrir VistoBueno.' : 'Ajustes guardados.')
+      if (hayAjustes) await guardarAjustes()
+      if (volver && modelo) await guardarModelo()
+      if (volver) onBack()
+      else setConfirmarSalida(false)
     })
+  }
+
+  function volver() {
+    if (hayCambios) setConfirmarSalida(true)
+    else onBack()
   }
 
   async function recuperar() {
     await ejecutar(async () => {
       const datos = await consultar('/recuperar', { method: 'POST' })
       cargar(datos)
-      setMensaje('Configuración recuperada. Revise los ajustes y reinicie VistoBueno para aplicar las vigencias.')
+      setMensaje('Configuración recuperada. Revise los ajustes guardados en esta pantalla.')
     })
   }
 
-  async function subirModelo() {
-    await ejecutar(async () => {
-      const datos = new FormData()
-      datos.append('archivo', modelo)
-      const guardado = await consultar('/modelo-b', { method: 'POST', body: datos })
-      setEstado(guardado)
-      const nombre = 'VISTOBUENO_PLANTILLA_CONSTANCIA'
-      setValores((prev) => ({ ...prev, [nombre]: guardado.campos.find((campo) => campo.nombre === nombre).valor }))
-      setCambios((prev) => Object.fromEntries(
-        Object.entries(prev).filter(([campo]) => campo !== nombre),
-      ))
-      archivoModelo.current.value = ''
-      setModelo(null)
-      setMensaje('Modelo B guardado.')
-    })
+  async function guardarModelo() {
+    const datos = new FormData()
+    datos.append('archivo', modelo)
+    const guardado = await consultar('/modelo-b', { method: 'POST', body: datos })
+    setEstado(guardado)
+    const nombre = 'VISTOBUENO_PLANTILLA_CONSTANCIA'
+    setValores((prev) => ({ ...prev, [nombre]: guardado.campos.find((campo) => campo.nombre === nombre).valor }))
+    setCambios((prev) => Object.fromEntries(
+      Object.entries(prev).filter(([campo]) => campo !== nombre),
+    ))
+    archivoModelo.current.value = ''
+    setModelo(null)
+    setMensaje('Modelo B guardado.')
   }
 
   const grupos = new Map()
@@ -185,7 +212,7 @@ export default function Configuracion({ onBack }) {
 
   return (
     <main className="card configuracion">
-      <button className="btn-vista" type="button" onClick={onBack}>Volver a la carga</button>
+      <button className="btn-vista" type="button" onClick={volver} disabled={ocupado}>Volver a la carga</button>
       <h2>Configuración de VistoBueno</h2>
       {error && <p role="alert">{error}</p>}
       <p role="status">{mensaje || (!estado && !error ? 'Cargando configuración…' : '')}</p>
@@ -200,8 +227,32 @@ export default function Configuracion({ onBack }) {
           </button>
         </section>
       )}
+      {estado?.reinicio_pendiente && !estado.requiere_recuperacion && (
+        <section role="status">
+          <strong>Reinicio pendiente</strong>
+          <p>Vigencias activas en segundos: autorrelleno {estado.vigencias_activas.autorrelleno_seg},
+            trámite {estado.vigencias_activas.tramite_seg}.</p>
+          <p>Termine cualquier depósito en curso y descargue su documentación antes de
+            cerrar y volver a abrir VistoBueno.</p>
+        </section>
+      )}
+      {confirmarSalida && hayCambios && (
+        <section aria-label="Cambios sin guardar" ref={salida} tabIndex={-1}>
+          <p>¿Desea guardar los cambios antes de volver a la carga?</p>
+          <div className="config-acciones">
+            <button className="btn-vista on" type="submit" form="form-configuracion" value="volver" disabled={ocupado}>
+              Guardar y volver
+            </button>
+            <button className="btn-vista" type="button" onClick={onBack} disabled={ocupado}>
+              Descartar y volver
+            </button>
+            <button className="btn-vista" type="button" disabled={ocupado}
+              onClick={() => setConfirmarSalida(false)}>Seguir editando</button>
+          </div>
+        </section>
+      )}
       {estado && !estado.requiere_recuperacion && (
-        <form onSubmit={guardar}>
+        <form id="form-configuracion" onSubmit={guardar}>
           <fieldset>
             <legend>Constancia y registro</legend>
             {constancia.filter((campo) => campo !== ruta).map(renderCampo)}
@@ -211,9 +262,12 @@ export default function Configuracion({ onBack }) {
                 accept=".docx" disabled={ocupado || ruta?.externo}
                 onChange={(e) => setModelo(e.target.files[0] || null)} />
               <button className="btn-vista" type="button" disabled={ocupado || !modelo}
-                onClick={subirModelo}>Guardar Modelo B</button>
+                onClick={() => ejecutar(async () => {
+                  await guardarModelo()
+                  setConfirmarSalida(false)
+                })}>Guardar Modelo B</button>
             </div>
-            <p>Firma {estado.firma_lista ? 'lista' : 'pendiente'} · Modelo B {estado.modelo_listo ? 'listo' : 'pendiente'}</p>
+            <p>Estado guardado: Firma {estado.firma_lista ? 'lista' : 'pendiente'} · Modelo B {estado.modelo_listo ? 'listo' : 'pendiente'}</p>
             <details>
               <summary>Usar una ruta en el equipo</summary>
               {ruta && renderCampo(ruta)}
@@ -229,10 +283,10 @@ export default function Configuracion({ onBack }) {
             ))}
           </details>
           <div className="config-acciones">
-            <button className="btn-vista on" disabled={ocupado || !Object.keys(cambios).length}>
+            <button className="btn-vista on" type="submit" disabled={ocupado || !hayAjustes}>
               Guardar ajustes
             </button>
-            <button className="btn-vista" type="button" disabled={ocupado}
+            <button className="btn-vista" type="button" disabled={ocupado || hayCambios}
               onClick={() => ejecutar(async () => {
                 const datos = await consultar()
                 setEstado(datos)
@@ -240,9 +294,12 @@ export default function Configuracion({ onBack }) {
                   ? 'La firma y el Modelo B están listos.'
                   : 'Revise los elementos pendientes en Constancia y registro.')
               })}>
-              Verificar configuración
+              Verificar constancia y registro
             </button>
           </div>
+          {hayCambios && (
+            <p>Hay cambios sin guardar. La verificación usa los ajustes guardados.</p>
+          )}
         </form>
       )}
     </main>

@@ -1462,7 +1462,7 @@ además un `Origin` que coincida con el de la aplicación.
 
 | Operación | Comportamiento |
 |---|---|
-| `GET /configuracion` | Devuelve el catálogo `campos` y los estados `firma_lista`, `modelo_listo` y `requiere_recuperacion`. |
+| `GET /configuracion` | Devuelve el catálogo `campos` y los estados `firma_lista`, `modelo_listo`, `requiere_recuperacion` y `reinicio_pendiente`. Incluye `vigencias_activas` en segundos. |
 | `POST /configuracion/recuperar` | Respalda el archivo local dañado y restaura los valores predeterminados. Conserva el Modelo B cargado si sigue siendo válido. Si el archivo está sano, deja los ajustes intactos. |
 | `PATCH /configuracion` | Guarda un objeto con nombres de ajustes y valores de texto. Envía `null` para quitar un valor guardado. |
 | `POST /configuracion/modelo-b` | Recibe el Modelo B oficial como `archivo` en un formulario multipart. Verifica todos los campos que el generador debe poder rellenar y guarda una copia local. |

@@ -312,10 +312,15 @@ def duracion_positiva(raw: str) -> float | None:
     return numero if math.isfinite(numero) and numero > 0 else None
 
 
-def _validar_vigencias(config: dict[str, str]) -> None:
+def _vigencias(config: dict[str, str]) -> tuple[float, float]:
     relleno = duracion_positiva(os.environ.get(TTL_AUTORRELLENO, config.get(TTL_AUTORRELLENO, "")))
     tramite = duracion_positiva(os.environ.get(TTL_TRAMITE, config.get(TTL_TRAMITE, "")))
-    if (tramite or TTL_TRAMITE_POR_DEFECTO) < (relleno or TTL_AUTORRELLENO_POR_DEFECTO):
+    return relleno or TTL_AUTORRELLENO_POR_DEFECTO, tramite or TTL_TRAMITE_POR_DEFECTO
+
+
+def _validar_vigencias(config: dict[str, str]) -> None:
+    relleno, tramite = _vigencias(config)
+    if tramite < relleno:
         raise ValueError("La vigencia del trámite debe ser igual o mayor que la del autorrelleno.")
 
 
@@ -372,7 +377,7 @@ def guardar_modelo(path: Path) -> None:
             guardar({MODELO: str(MODELO_SUBIDO)})
 
 
-def estado() -> dict:
+def estado(autorrelleno_activo: float, tramite_activo: float) -> dict:
     try:
         config = _leer()
         requiere_recuperacion = False
@@ -402,8 +407,15 @@ def estado() -> dict:
                 else "",
             }
         )
+    autorrelleno, tramite = _vigencias(config)
     return {
         "campos": campos,
+        "reinicio_pendiente": (autorrelleno, max(autorrelleno, tramite))
+        != (autorrelleno_activo, tramite_activo),
+        "vigencias_activas": {
+            "autorrelleno_seg": autorrelleno_activo,
+            "tramite_seg": tramite_activo,
+        },
         "requiere_recuperacion": requiere_recuperacion,
         "firma_lista": bool(firma()),
         "modelo_listo": modelo_valido(ruta_modelo()),

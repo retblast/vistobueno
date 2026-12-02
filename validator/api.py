@@ -2428,7 +2428,11 @@ async def _acceso_configuracion(request: Request) -> None:
 
 async def _estado_configuracion() -> JSONResponse:
     try:
-        data = await run_in_threadpool(configuracion.estado)
+        data = await run_in_threadpool(
+            configuracion.estado,
+            TTL_AUTORRELLENO_SEG,
+            max(TTL_AUTORRELLENO_SEG, TTL_TRAMITE_SEG),
+        )
     except OSError, ValueError:
         raise HTTPException(
             status_code=500, detail="No se pudo leer recursos/configuracion.local.json."
