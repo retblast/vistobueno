@@ -168,15 +168,18 @@ reglas:
     comparacion: not_exists
 - id: fuente_principal
   tipo: formato_efectivo
-  descripcion: La fuente del cuerpo del texto debe ser Times New Roman
+  descripcion: La fuente de la prosa del manuscrito debe ser Times New Roman
   valor_esperado: Times New Roman
   severidad: error
-  ubicacion: Sección "Formato general" (párr. 126-127)
+  ubicacion: Sección "Formato general" (párr. 126-127) y carátula (párr. 148-183)
   fuente: MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx
   cita: '"Times New Roman: 12 puntos"'
   formato_efectivo:
     parte: document
-    contexto: cuerpo
+    # RN-15 (2026-12-02): la fuente rige toda la prosa del manuscrito
+    # (carátula, preliminares, cuerpo, referencias y anexos). Quedan fuera
+    # las tablas, los títulos y el contenido que genera Word (índice).
+    contexto: manuscrito
     sujeto: run
     parrafo_xpath: //w:body//w:p
     propiedad: w:rFonts/@w:ascii

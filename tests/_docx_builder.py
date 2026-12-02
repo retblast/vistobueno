@@ -133,12 +133,18 @@ def _run(texto: str, rpr_inner: str = "") -> str:
     return f'<w:r>{rpr}<w:t xml:space="preserve">{texto}</w:t></w:r>'
 
 
+_FUENTE_PROSA = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>'
+
+
 def _run_portada(spec: dict) -> str:
     """Run de portada; permite probar herencia y runs vacíos (M1).
 
     - `run_vacio`: antepone un run sin texto (no debe eximir al párrafo).
     - `sin_rpr`: no declara formato directo (lo aportan estilo/docDefaults).
     - `estilo_caracter`: usa `w:rStyle` en vez de `w:b`/`w:sz` directos.
+
+    La fuente se declara siempre (salvo con `sin_rpr`): el manual prescribe
+    Times New Roman en cada elemento de la carátula (RN-15).
     """
     if spec.get("sin_rpr"):
         run = _run(spec["texto"])
@@ -148,7 +154,8 @@ def _run_portada(spec: dict) -> str:
     rpr = ""
     if spec.get("estilo_caracter"):
         rpr += f'<w:rStyle w:val="{spec["estilo_caracter"]}"/>'
-    else:
+    rpr += _FUENTE_PROSA
+    if not spec.get("estilo_caracter"):
         if spec.get("negrita"):
             rpr += "<w:b/>"
         if spec.get("sz"):
@@ -172,7 +179,9 @@ def _cover_para(spec: dict) -> str:
     if spec.get("orcid"):
         rid = spec.get("rid", "rIdOrc")
         texto = spec.get("texto", "https://orcid.org/0000-0002-1825-0097")
-        rpr = f'<w:rPr><w:sz w:val="{spec["sz"]}"/></w:rPr>' if spec.get("sz") else ""
+        rpr = f"<w:rPr>{_FUENTE_PROSA}"
+        rpr += f'<w:sz w:val="{spec["sz"]}"/>' if spec.get("sz") else ""
+        rpr += "</w:rPr>"
         return (
             f'<w:p><w:pPr><w:jc w:val="{spec.get("jc", "center")}"/></w:pPr>'
             f'<w:hyperlink r:id="{rid}" xmlns:r="{RNS}">'
@@ -190,7 +199,12 @@ def _cover_para(spec: dict) -> str:
 
 
 def _body_para(texto: str) -> str:
-    return f"<w:p>{_run(texto)}</w:p>"
+    """Párrafo de prosa que no es cuerpo (resumen, referencias, anexos).
+
+    Declara la fuente del manuscrito (RN-15): el manual exige Times New
+    Roman en el «Formato general» (párr. 126-127).
+    """
+    return f"<w:p>{_run(texto, _FUENTE_PROSA)}</w:p>"
 
 
 def _cuerpo_runs(texto: str, rpr: str, cfg: dict) -> str:

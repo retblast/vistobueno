@@ -761,7 +761,7 @@ del cuerpo y de la carátula.
 ```yaml
 formato_efectivo:
   parte: document
-  contexto: cuerpo | cuerpo_prosa | caratula | todos | seccion_cuerpo   # defecto: todos
+  contexto: cuerpo | cuerpo_prosa | manuscrito | caratula | todos | seccion_cuerpo
   sujeto: run | parrafo                                  # defecto: run
   parrafo_xpath: //w:body//w:p
   propiedad: w:rFonts/@w:ascii    # o un toggle: w:b
@@ -816,9 +816,13 @@ propio `parrafo_xpath`; el analizador no los exime por sí mismo.
 `contexto: cuerpo_prosa` es el subconjunto de prosa de `cuerpo`: además de
 los títulos, excluye listas (`w:numPr` o estilo `List Paragraph`), captions
 de tabla y figura (estilo `Caption`) y leyendas (`---: ...`). Se usa en
-`alineacion_cuerpo`, porque el manual solo justifica el texto continuo;
-`fuente_principal`, `tamano_cuerpo` e `interlineado` siguen con
-`contexto: cuerpo` para revisar también listas y títulos.
+`alineacion_cuerpo`, porque el manual solo justifica el texto continuo.
+`tamano_cuerpo` e `interlineado` usan `contexto: cuerpo`.
+
+`contexto: manuscrito` selecciona la prosa de la carátula, los preliminares,
+el cuerpo, las referencias y los anexos. Incluye listas. Excluye tablas,
+títulos de sección, pies de tabla, títulos de tabla o figura y entradas
+generadas del índice. `fuente_principal` usa este contexto.
 
 ---
 

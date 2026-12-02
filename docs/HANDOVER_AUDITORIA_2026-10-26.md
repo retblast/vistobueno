@@ -688,6 +688,7 @@ verificación.
 | AUD-32 | Int1 | **cerrado** (hora de Perú) | `f0ba1f0` (PR #71) |
 | AUD-33 | Int1 | **cerrado** (botón "+" del userscript) | `22e6a19` (PR #71) |
 | AUD-34 | Int1 | **cerrado** (claves entre comillas en el escáner) | `efca435` (PR #71) |
+| RN-15 | Motor | **implementado**, pendiente de integración. La fuente abarca la prosa del manuscrito. | Rama `fix/rn15-fuente-manuscrito` |
 | Nuevo: cache compilado por hilo | Int3 | **decidido: no se implementa** (0.1 % de mejora medida; §12.3) | — |
 | Nuevo: ficha bilingüe e índice de contenidos | Int3 | **implementado** (tres capturas más del motor: `dc.description.abstract.en`, `dc.subject.en` y `dc.description.tableofcontents`; el índice usa el modo nuevo `extraccion.modo: indice`. Contrato de la API v1.16.0, cambio aditivo) | rama `feature/ficha-ingles-indice` (PR #137 abierto, pendiente de fusión) |
 

@@ -88,7 +88,7 @@
       },
       {
         "campo": "dc.description.tableofcontents",
-        "valor": "PRESENTACIÓN iii\nRESUMEN v\nABSTRACT vii\nI. INTRODUCCIÓN 1\n1.1. SITUACIÓN PROBLEMÁTICA 2\n1.2. ENUNCIADO DEL PROBLEMA 4\n1.3. JUSTIFICACIÓN O IMPORTANCIA 6\n1.4. OBJETIVOS 9\n1.5 VARIABLE(S) Y OPERACIONALIZACIÓN 11\nII. MARCO TEÓRICO 13\n2.1. ANTECEDENTES (ESTADO DEL ARTE) 14\n2.2. BASES TEÓRICAS 17\nIII. METODOLOGÍA 20\n3.1. POBLACIÓN Y MUESTRA 21\n3.2. DISEÑO DE INVESTIGACIÓN 23\n3.3. INSTRUMENTO(S) USADO(S) EN LA RECOLECCIÓN DE DATOS 25\n3.4. MÉTODOS, TÉCNICAS Y PROCEDIMIENTOS USADOS EN EL ANÁLISIS E INTERPRETACIÓN DE DATOS 27\nIV. RESULTADOS 30\nV. CONCLUSIONES 33\nVI. ANEXOS 35",
+        "valor": "PRESENTACIÓN iii\nRESUMEN v\nABSTRACT vii\nI. INTRODUCCIÓN 8\n1.1. SITUACIÓN PROBLEMÁTICA 9\n1.2. ENUNCIADO DEL PROBLEMA 11\n1.3. JUSTIFICACIÓN O IMPORTANCIA 13\n1.4. OBJETIVOS 16\n1.5 VARIABLE(S) Y OPERACIONALIZACIÓN 18\nII. MARCO TEÓRICO 20\n2.1. ANTECEDENTES (ESTADO DEL ARTE) 21\n2.2. BASES TEÓRICAS 24\nIII. METODOLOGÍA 27\n3.1. POBLACIÓN Y MUESTRA 28\n3.2. DISEÑO DE INVESTIGACIÓN 30\n3.3. INSTRUMENTO(S) USADO(S) EN LA RECOLECCIÓN DE DATOS 32\n3.4. MÉTODOS, TÉCNICAS Y PROCEDIMIENTOS USADOS EN EL ANÁLISIS E INTERPRETACIÓN DE DATOS 34\nIV. RESULTADOS 37\nV. CONCLUSIONES 40\nVI. ANEXOS 42",
         "pagina": 2,
         "detectado": true
       }
@@ -113,7 +113,7 @@
     "total_evaluadas": 45,
     "reglas_no_aplicables": 11,
     "fallidos_error": 0,
-    "fallidos_warning": 1
+    "fallidos_warning": 0
   },
   "resultados": [
     {
@@ -144,10 +144,10 @@
       "rule_id": "fuente_principal",
       "paso": true,
       "severidad": "error",
-      "mensaje": "La fuente del cuerpo del texto debe ser Times New Roman",
+      "mensaje": "La fuente de la prosa del manuscrito debe ser Times New Roman",
       "esperado": "Times New Roman",
       "encontrado": "cumple",
-      "ubicacion": "Sección \"Formato general\" (párr. 126-127)",
+      "ubicacion": "Sección \"Formato general\" (párr. 126-127) y carátula (párr. 148-183)",
       "fuente": "MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx",
       "cita": "\"Times New Roman: 12 puntos\"",
       "aplicable": true
@@ -370,12 +370,12 @@
     },
     {
       "rule_id": "numeracion_secuencia_paginas",
-      "paso": false,
+      "paso": true,
       "severidad": "warning",
       "mensaje": "Los números de página del índice forman una secuencia válida (romanos, luego arábigos, correlativos)",
       "esperado": "secuencia romana no-decreciente seguida de arábigos; primer arábigo = último romano + 1",
-      "encontrado": "orden_invalido=arabigo_decreciente=1",
-      "ubicacion": "Sección \"Formato general\" (párr. 139-140); página 2 (estimada)",
+      "encontrado": "cumple",
+      "ubicacion": "Sección \"Formato general\" (párr. 139-140)",
       "fuente": "MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx",
       "cita": "\"Las páginas preliminares son numeradas en romanos minúscula en orden correlativo; ... La numeración en arábigos se inicia en la introducción contando el número de páginas en romanos (por ejemplo, si la numeración de las páginas preliminares termina en \"xi\", corresponde a la primera página de la Introducción el número 12).\"",
       "aplicable": true
@@ -789,15 +789,10 @@
       "aplicable": true
     }
   ],
-  "como_preguntar_a_una_ia": [
-    {
-      "rule_id": "numeracion_secuencia_paginas",
-      "prompt": "Tengo un documento de tesis en Word (Universidad Nacional de Trujillo). Detecté un problema de formato:\n\n- Regla incumplida: Los números de página del índice forman una secuencia válida (romanos, luego arábigos, correlativos)\n- Valor esperado según el reglamento: secuencia romana no-decreciente seguida de arábigos; primer arábigo = último romano + 1\n- Lo que encontró el validador: orden_invalido=arabigo_decreciente=1\n- Paráfrasis del reglamento: \"Las páginas preliminares son numeradas en romanos minúscula en orden correlativo; ... La numeración en arábigos se inicia en la introducción contando el número de páginas en romanos (por ejemplo, si la numeración de las páginas preliminares termina en \"xi\", corresponde a la primera página de la Introducción el número 12).\"\n\n¿Puedes darme instrucciones paso a paso para corregir esto en Microsoft Word, sin afectar el resto del formato del documento?"
-    }
-  ],
+  "como_preguntar_a_una_ia": [],
   "metadatos": {
     "archivo_nombre": "doc_bueno.docx",
-    "archivo_tamano_bytes": 5835,
+    "archivo_tamano_bytes": 5874,
     "reglas_evaluadas": 45,
     "reglas_totales": 56,
     "version_esquema": "2026-09-01",

@@ -14,7 +14,7 @@
     "total_evaluadas": 45,
     "reglas_no_aplicables": 11,
     "fallidos_error": 4,
-    "fallidos_warning": 2
+    "fallidos_warning": 1
   },
   "resultados": [
     {
@@ -45,10 +45,10 @@
       "rule_id": "fuente_principal",
       "paso": false,
       "severidad": "error",
-      "mensaje": "La fuente del cuerpo del texto debe ser Times New Roman",
+      "mensaje": "La fuente de la prosa del manuscrito debe ser Times New Roman",
       "esperado": "Times New Roman",
-      "encontrado": "w:rFonts/@w:ascii: 3 valores evaluados, 3 incumplen: #1=Arial (pág. 4), #2=Arial (pág. 4), #3=Arial (pág. 4); esperado=Times New Roman",
-      "ubicacion": "Sección \"Formato general\" (párr. 126-127); página 4 (estimada)",
+      "encontrado": "w:rFonts/@w:ascii: 62 valores evaluados, 3 incumplen: #19=Arial (pág. 4), #20=Arial (pág. 4), #21=Arial (pág. 4); esperado=Times New Roman",
+      "ubicacion": "Sección \"Formato general\" (párr. 126-127) y carátula (párr. 148-183); página 4 (estimada)",
       "fuente": "MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx",
       "cita": "\"Times New Roman: 12 puntos\"",
       "aplicable": true
@@ -271,12 +271,12 @@
     },
     {
       "rule_id": "numeracion_secuencia_paginas",
-      "paso": false,
+      "paso": true,
       "severidad": "warning",
       "mensaje": "Los números de página del índice forman una secuencia válida (romanos, luego arábigos, correlativos)",
       "esperado": "secuencia romana no-decreciente seguida de arábigos; primer arábigo = último romano + 1",
-      "encontrado": "orden_invalido=arabigo_decreciente=1",
-      "ubicacion": "Sección \"Formato general\" (párr. 139-140); página 2 (estimada)",
+      "encontrado": "cumple",
+      "ubicacion": "Sección \"Formato general\" (párr. 139-140)",
       "fuente": "MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx",
       "cita": "\"Las páginas preliminares son numeradas en romanos minúscula en orden correlativo; ... La numeración en arábigos se inicia en la introducción contando el número de páginas en romanos (por ejemplo, si la numeración de las páginas preliminares termina en \"xi\", corresponde a la primera página de la Introducción el número 12).\"",
       "aplicable": true
@@ -693,7 +693,7 @@
   "como_preguntar_a_una_ia": [
     {
       "rule_id": "fuente_principal",
-      "prompt": "Tengo un documento de tesis en Word (Universidad Nacional de Trujillo). Detecté un problema de formato:\n\n- Regla incumplida: La fuente del cuerpo del texto debe ser Times New Roman\n- Valor esperado según el reglamento: Times New Roman\n- Lo que encontró el validador: w:rFonts/@w:ascii: 3 valores evaluados, 3 incumplen: #1=Arial (pág. 4), #2=Arial (pág. 4), #3=Arial (pág. 4); esperado=Times New Roman\n- Cita del reglamento: \"Times New Roman: 12 puntos\"\n\n¿Puedes darme instrucciones paso a paso para corregir esto en Microsoft Word, sin afectar el resto del formato del documento?"
+      "prompt": "Tengo un documento de tesis en Word (Universidad Nacional de Trujillo). Detecté un problema de formato:\n\n- Regla incumplida: La fuente de la prosa del manuscrito debe ser Times New Roman\n- Valor esperado según el reglamento: Times New Roman\n- Lo que encontró el validador: w:rFonts/@w:ascii: 62 valores evaluados, 3 incumplen: #19=Arial (pág. 4), #20=Arial (pág. 4), #21=Arial (pág. 4); esperado=Times New Roman\n- Cita del reglamento: \"Times New Roman: 12 puntos\"\n\n¿Puedes darme instrucciones paso a paso para corregir esto en Microsoft Word, sin afectar el resto del formato del documento?"
     },
     {
       "rule_id": "tamano_cuerpo",
@@ -710,15 +710,11 @@
     {
       "rule_id": "sangria_parrafo",
       "prompt": "Tengo un documento de tesis en Word (Universidad Nacional de Trujillo). Detecté un problema de formato:\n\n- Regla incumplida: La primera línea de cada párrafo debe tener sangría de 1.27 cm\n- Valor esperado según el reglamento: 1.27 cm (½ pulgada)\n- Lo que encontró el validador: @w:firstLine: 3 valores evaluados, 3 incumplen: #1=0.00 cm (pág. 4), #2=0.00 cm (pág. 4), #3=0.00 cm (pág. 4); tolerancia ±0.02 cm; esperado=1.27 cm\n- Cita del reglamento: \"Sangría de párrafo: La primera línea de cada párrafo del texto debe tener un sangrado de 1,27 cm (½ pulgada) desde el margen izquierdo.\"\n\n¿Puedes darme instrucciones paso a paso para corregir esto en Microsoft Word, sin afectar el resto del formato del documento?"
-    },
-    {
-      "rule_id": "numeracion_secuencia_paginas",
-      "prompt": "Tengo un documento de tesis en Word (Universidad Nacional de Trujillo). Detecté un problema de formato:\n\n- Regla incumplida: Los números de página del índice forman una secuencia válida (romanos, luego arábigos, correlativos)\n- Valor esperado según el reglamento: secuencia romana no-decreciente seguida de arábigos; primer arábigo = último romano + 1\n- Lo que encontró el validador: orden_invalido=arabigo_decreciente=1\n- Paráfrasis del reglamento: \"Las páginas preliminares son numeradas en romanos minúscula en orden correlativo; ... La numeración en arábigos se inicia en la introducción contando el número de páginas en romanos (por ejemplo, si la numeración de las páginas preliminares termina en \"xi\", corresponde a la primera página de la Introducción el número 12).\"\n\n¿Puedes darme instrucciones paso a paso para corregir esto en Microsoft Word, sin afectar el resto del formato del documento?"
     }
   ],
   "metadatos": {
     "archivo_nombre": "doc_malo.docx",
-    "archivo_tamano_bytes": 5841,
+    "archivo_tamano_bytes": 5886,
     "reglas_evaluadas": 45,
     "reglas_totales": 56,
     "version_esquema": "2026-09-01",

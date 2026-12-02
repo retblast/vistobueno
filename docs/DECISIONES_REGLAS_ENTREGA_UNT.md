@@ -112,8 +112,13 @@ fuente. Las únicas excepciones están dentro de tablas del anexo de base de
 datos: Arial 8 pt y Calibri 11 pt. Un run Arial insertado en Dedicatoria falla
 en la página 3 y uno insertado en Referencias falla en la página 78.
 
-**Estado:** decidido técnicamente. La excepción de tablas queda registrada para
-ratificación de biblioteca. Implementación pendiente.
+**Implementación:** `fuente_principal` conserva la severidad `error` y
+evalúa los runs con texto en el contexto `manuscrito`. Este contexto incluye
+listas y excluye tablas, títulos de sección, captions y entradas del índice.
+La tesis aprobada sigue verde. Las cinco plantillas pasan la regla de fuente.
+
+**Estado:** implementado. La excepción de tablas queda registrada para
+ratificación de biblioteca.
 
 ## Detección del tipo de documento
 

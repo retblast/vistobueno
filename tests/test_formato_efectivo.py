@@ -27,10 +27,12 @@ import os
 import zipfile
 from pathlib import Path
 
+import pytest
 from docx_factory import compilar_docx, configuracion_base
+from lxml import etree
 
 from validator.engine import load_rules, validate_docx
-from validator.extractor import NS
+from validator.extractor import NS, W
 
 RAIZ = Path(__file__).resolve().parent.parent
 RULES = load_rules(str(RAIZ / "reglas_unt.yaml"))
@@ -80,7 +82,10 @@ def test_run_vacio_no_exime_al_segundo_run():
     assert fuente is not None
     assert not fuente.passed, "el run con Arial debe hacer fallar la regla"
     assert "Arial" in fuente.found, fuente.found
-    assert "6 valores evaluados" in fuente.found, fuente.found
+    # El alcance es toda la prosa del manuscrito (RN-15): el total de valores
+    # depende de las partes del documento, no solo del cuerpo.
+    assert "valores evaluados" in fuente.found, fuente.found
+    assert "3 incumplen" in fuente.found, fuente.found
 
     tamano = _validar(cfg, "tamano_cuerpo")
     assert tamano is not None
@@ -108,6 +113,57 @@ def test_hipervinculo_con_formato_correcto_cumple():
     regla = _validar(cfg, "fuente_principal")
     assert regla is not None
     assert regla.passed, regla.found
+
+
+@pytest.mark.parametrize(
+    ("texto", "en_tabla", "cumple"),
+    [
+        ("UNIVERSIDAD NACIONAL DE TRUJILLO", False, False),
+        ("resumen0 resumen1", False, False),
+        ("Autor, A. (1990). Fuente bibliográfica", False, False),
+        ("Anexo 1.", False, False),
+        ("PRESENTACIÓN iii", False, True),
+        ("Anexo 1.", True, True),
+    ],
+    ids=["caratula", "resumen", "referencias", "anexos", "indice", "tabla"],
+)
+def test_fuente_principal_alcance_manuscrito(tmp_path, texto, en_tabla, cumple):
+    base = Path(compilar_docx(configuracion_base()))
+    destino = tmp_path / "fuente.docx"
+    try:
+        with zipfile.ZipFile(base) as origen, zipfile.ZipFile(destino, "w") as copia:
+            for nombre in origen.namelist():
+                datos = origen.read(nombre)
+                if nombre == "word/document.xml":
+                    doc = etree.fromstring(datos)
+                    (run,) = doc.xpath(
+                        "(//w:body/w:p/w:r[w:t[starts-with(., $texto)]])[1]",
+                        namespaces=NS,
+                        texto=texto,
+                    )
+                    props = run.find(W + "rPr")
+                    if props is None:
+                        props = etree.Element(W + "rPr")
+                        run.insert(0, props)
+                    fuente = props.find(W + "rFonts")
+                    if fuente is None:
+                        fuente = etree.SubElement(props, W + "rFonts")
+                    fuente.set(W + "ascii", "Arial")
+                    if en_tabla:
+                        parrafo = run.getparent()
+                        tabla = etree.Element(W + "tbl")
+                        parrafo.addprevious(tabla)
+                        fila = etree.SubElement(tabla, W + "tr")
+                        etree.SubElement(fila, W + "tc").append(parrafo)
+                    datos = etree.tostring(doc)
+                copia.writestr(nombre, datos)
+    finally:
+        base.unlink()
+
+    regla = _regla(str(destino), "fuente_principal")
+    assert regla is not None and regla.passed is cumple
+    if not cumple:
+        assert "Arial" in regla.found
 
 
 # ---------------------------------------------------------------------------

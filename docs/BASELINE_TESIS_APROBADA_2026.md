@@ -52,9 +52,10 @@ El logo mide 6.56 × 4.21 cm. La regla espera 6.73 × 4.84 cm con tolerancia de
 
 ### Fuente
 
-La prosa de la carátula, los preliminares, el cuerpo y las referencias usa
-Times New Roman. La medición con la regla extendida (propuesta RN-15) evalúa
-3170 runs en párrafos de nivel superior y no encuentra ninguno con otra fuente.
+La regla de RN-15 evalúa 2863 runs con texto de la carátula, los
+preliminares, el cuerpo, las referencias y los anexos. Todos pasan la
+comprobación de Times New Roman. La tesis conserva el semáforo verde
+con 0 errores y 6 avisos. Las cinco plantillas también pasan la regla.
 
 Las únicas excepciones están dentro de tablas del anexo de base de datos:
 1702 runs en Arial 8 pt y 214 en Calibri 11 pt. Son datos tabulados, no prosa.

@@ -122,9 +122,10 @@ Ambos reglamentos en PDF escaneado estaban pendientes de OCR (ver README anterio
 >   e `indice_numeracion_jerarquica` (F2 ítems 11-12, índice de contenidos)
 >   + `track_changes_sin_resolver` (control de cambios pendiente, `w:ins`/`w:del`).
 >   **Es el que carga la API** (`validator/api.py`, desde la **F5**, Semana 4).
->   Para las 32 reglas compartidas, ambos motores dan resultados idénticos
->   (paridad verificada con `scripts/evaluar_paridad_plantillas.py` contra
->   `recursos/`).
+>   `fuente_principal` comprueba Times New Roman en la prosa de la carátula,
+>   los preliminares, el cuerpo, las referencias y los anexos. Excluye las
+>   tablas, los títulos de sección, los captions y las entradas del índice.
+>   El motor legacy comprueba la fuente del cuerpo.
 > - `reglas_unt_pendientes.yaml` — las **5 estructuras que faltan** (proyecto
 >   cuantitativo/cualitativo, informe cuantitativo/cualitativo y trabajo de
 >   suficiencia profesional), con `deteccion_tipo_documento` incluida.

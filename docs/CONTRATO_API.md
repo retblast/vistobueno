@@ -69,6 +69,10 @@ rechazan con `422` antes de intentar abrirlos.
 
 El archivo se procesó correctamente y se evaluaron las reglas.
 
+En `resultados`, `fuente_principal` evalúa Times New Roman en la prosa
+de la carátula, los preliminares, el cuerpo, las referencias y los anexos.
+La regla excluye tablas, títulos de sección, captions y entradas del índice.
+
 ```json
 {
   "semaforo": "verde",

@@ -48,8 +48,16 @@ def _run(texto: str, rpr_inner: str = "") -> str:
     return f'<w:r>{rpr}<w:t xml:space="preserve">{texto}</w:t></w:r>'
 
 
+# La fuente de la carátula: el manual la prescribe en cada elemento de la
+# portada (párr. 148-183) y el DSL valida la prosa de todo el manuscrito
+# (RN-15). El motor legacy solo mira el cuerpo, así que no le afecta.
+FUENTE_CARATULA = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>'
+
+
 def _cover_para(texto: str, rpr_inner: str = "", jc: str = "center") -> str:
-    return f'<w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr>{_run(texto, rpr_inner)}</w:p>'
+    return (
+        f'<w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr>{_run(texto, FUENTE_CARATULA + rpr_inner)}</w:p>'
+    )
 
 
 def _cuerpo_para(texto: str, conforme: bool) -> str:
