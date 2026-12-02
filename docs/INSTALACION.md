@@ -235,34 +235,29 @@ Repite este paso cuando instales una nueva versión del proyecto.
 
 ### 3.5 Preparar la constancia y el registro
 
-Modelo B es la plantilla oficial que ya tiene el operador de la biblioteca.
-Usa esa copia o la que confirme la biblioteca. La carpeta `recursos/` no se
-versiona: una clonación nueva no trae la plantilla.
+Ten a mano la copia oficial del Modelo B que ya tiene el operador de la
+biblioteca. Abre VistoBueno según §3.7 y pulsa **Configuración**.
 
-En **Ubuntu**, abre la carpeta local de la instalación en el Explorador de
-archivos:
+1. Escribe el nombre que debe aparecer en la columna **FIRMA** del registro.
+   Pulsa **Guardar ajustes**.
+2. Elige la copia oficial del Modelo B en el selector de archivos y pulsa
+   **Guardar Modelo B**.
+3. Pulsa **Verificar configuración**. La pantalla debe indicar que la firma
+   y el Modelo B están listos.
 
-```bash
-cd ~/vistobueno
-mkdir -p recursos
-(cd recursos && explorer.exe .)
-```
+**Ajustes avanzados** agrupa correo, Ollama, cupos y vigencias. El correo y
+Ollama son opcionales. Reinicia VistoBueno después de cambiar las vigencias.
+Red, compilación y herramientas de ensayo muestran dónde se configuran.
 
-En esa carpeta abierta en **Windows**:
+La aplicación guarda los valores en `recursos/configuracion.local.json` y
+copia el Modelo B cargado a `recursos/modelo-b-local.docx`. Los archivos
+permanecen en el equipo. Mantén la carpeta protegida por la cuenta del
+operador si guardas credenciales SMTP.
 
-1. Copia la plantilla y comprueba que el nombre completo sea
-   `TESIS DIGITAL MODELO B-2026.docx`. La plantilla original puede
-   quedarse en su ubicación habitual.
-2. En **Bloc de notas**, escribe en una sola línea el nombre que debe
-   aparecer en la columna **FIRMA** del registro. Guarda el archivo
-   como `firma.txt` en la misma carpeta, con codificación **UTF-8**.
-   Para confirmar el nombre completo, activa **Ver → Mostrar →
-   Extensiones de nombre de archivo** en el Explorador.
-
-El lanzador lee `recursos/firma.txt` cada vez que se abre. Una configuración
-ya establecida en `VISTOBUENO_FIRMA` tiene prioridad. Para esta instalación
-basta con el archivo. Si TI configura otra ubicación para Modelo B, puede
-usar `VISTOBUENO_PLANTILLA_CONSTANCIA` en el entorno que inicia la API.
+También se admiten las instalaciones anteriores. La API puede usar
+`recursos/firma.txt` y `recursos/TESIS DIGITAL MODELO B-2026.docx` como
+valores iniciales. Las variables de entorno definidas por TI tienen
+prioridad sobre los ajustes de la pantalla.
 
 ### 3.6 Instalar el complemento de DSpace
 
@@ -429,9 +424,8 @@ cd ..
 ```
 
 Abre `http://localhost:8000/`. La API sirve la pantalla y escucha solo en
-esta máquina. Para usar el lanzador, prepara la plantilla y el archivo
-`recursos/firma.txt` como en §3.5, dentro de la carpeta del proyecto en
-Windows. La comprobación final es la misma que en §3.8.
+esta máquina. Abre **Configuración** y sigue §3.5. La comprobación final
+es la misma que en §3.8.
 
 Si solo necesitas la API (sin la SPA), ejecuta
 `.\.venv\Scripts\python.exe -m validator.api` y abre

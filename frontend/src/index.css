@@ -987,3 +987,68 @@ button:focus-visible, input:focus-visible, summary:focus-visible, label:focus-vi
 .dark .campo-autor { border-color: var(--gris-oscuro); }
 .dark .ficha-cta { background: rgba(111, 255, 111, .07); }
 
+
+.encabezado-acciones,
+.config-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.configuracion {
+  display: grid;
+  gap: .75rem;
+}
+
+.configuracion > button {
+  justify-self: start;
+}
+
+.configuracion form,
+.configuracion fieldset,
+.config-campo {
+  display: grid;
+  gap: .6rem;
+}
+
+.configuracion fieldset,
+.configuracion details {
+  padding: .8rem;
+  border: 1px solid var(--gris-oscuro);
+  border-radius: .45rem;
+  min-width: 0;
+}
+
+.configuracion details > details,
+.configuracion details > .config-campo {
+  margin-top: .6rem;
+}
+
+.configuracion summary,
+.configuracion label {
+  font-weight: 600;
+}
+
+.configuracion summary {
+  cursor: pointer;
+}
+
+.configuracion input,
+.configuracion select {
+  width: 100%;
+  min-height: 44px;
+  padding: .45rem;
+  color: var(--gris-texto);
+  background: var(--blanco);
+  border: 1px solid var(--gris-oscuro);
+  border-radius: .35rem;
+}
+
+.configuracion small {
+  overflow-wrap: anywhere;
+}
+
+.config-quitar {
+  justify-self: start;
+}

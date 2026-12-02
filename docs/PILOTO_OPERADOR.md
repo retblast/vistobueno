@@ -229,9 +229,8 @@ La API usa la ficha publicada y el depósito vigente del servidor. Si la
 solicitud no coincide con ese estado, responde **409**: prepare y
 deposite de nuevo en lugar de editar el timestamp o el handle.
 
-> Si la API responde **500**, casi siempre es que falta la firma
-> (`VISTOBUENO_FIRMA` o `recursos/firma.txt` con el lanzador) o la
-> plantilla del Modelo B. El mensaje en el `detail` nombra cuál de las dos.
+> Si la API responde **500**, abra **Configuración** y compruebe la firma
+> y el Modelo B. El mensaje en `detail` indica qué ajuste necesita revisión.
 
 ### Paso 11 — Generar la fila del registro
 

@@ -22,6 +22,7 @@ export default defineConfig({
     // Proxy SOLO existe en `vite dev`. En `vite preview` o un build estático
     // no hay proxy: usar VITE_API_URL o un reverse proxy en despliegue.
     proxy: {
+      '/configuracion': { target: API_URL },
       '/validar': {
         target: API_URL,
         changeOrigin: true,

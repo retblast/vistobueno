@@ -490,10 +490,93 @@
           }
         }
       }
+    },
+    "/configuracion": {
+      "get": {
+        "summary": "Leer Configuracion",
+        "description": "Lista los ajustes y el estado de la constancia sin revelar credenciales.",
+        "operationId": "leer_configuracion_configuracion_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Cambiar Configuracion",
+        "description": "Guarda los valores modificados. Un valor nulo restaura el valor local.",
+        "operationId": "cambiar_configuracion_configuracion_patch",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/configuracion/modelo-b": {
+      "post": {
+        "summary": "Cargar Modelo B",
+        "description": "Guarda la copia oficial del Modelo B para uso local.",
+        "operationId": "cargar_modelo_b_configuracion_modelo_b_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_cargar_modelo_b_configuracion_modelo_b_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Body_cargar_modelo_b_configuracion_modelo_b_post": {
+        "properties": {
+          "archivo": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Archivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archivo"
+        ],
+        "title": "Body_cargar_modelo_b_configuracion_modelo_b_post"
+      },
       "Body_explicar_asistente_asistente_explicar_post": {
         "properties": {
           "archivo": {

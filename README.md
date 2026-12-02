@@ -349,16 +349,20 @@ El flujo completo es:
 
 ### Requisitos
 
-- Usa la copia oficial del Modelo B que ya tiene el operador. Colócala en
-  `recursos/TESIS DIGITAL MODELO B-2026.docx`. Esta carpeta queda fuera de Git.
-  Las plantillas de tesis se usan en pruebas técnicas.
+Para el uso diario, abra **Configuración** desde la pantalla de carga.
+Allí puede guardar la firma, cargar el Modelo B y revisar los ajustes
+avanzados. Vea la [guía de instalación](docs/INSTALACION.md#35-preparar-la-constancia-y-el-registro).
+
+- Use la copia oficial del Modelo B que ya tiene el operador. También
+  puede copiarla a `recursos/TESIS DIGITAL MODELO B-2026.docx`. Esta carpeta
+  queda fuera de Git. Las plantillas de tesis se usan en pruebas técnicas.
 - **Un solo worker**: el buzón de ficha vive en la memoria del proceso.
   Con varios workers, la ficha se publica en uno y se lee en otro → `404`
   silencioso. `uvicorn` sin `--workers` ya cumple (el default es 1).
 - Variables de entorno:
   - `VISTOBUENO_FIRMA` — nombre del responsable para la columna **FIRMA**
     del registro. La API lo exige para generar el registro y la constancia.
-    El lanzador puede leerlo desde `recursos/firma.txt` (ver [§3.5](docs/INSTALACION.md#35-preparar-la-constancia-y-el-registro)).
+    Las instalaciones anteriores pueden conservar `recursos/firma.txt`.
   - `VISTOBUENO_PLANTILLA_CONSTANCIA` — opcional, si la plantilla vive
     fuera de `recursos/`.
   - `VISTOBUENO_RATE_LIMIT_MAX` / `VISTOBUENO_RATE_LIMIT_VENTANA_SEG` —

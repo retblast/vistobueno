@@ -5,11 +5,9 @@ reporte de observaciones de formato. Deshabilitado por defecto: solo envía
 cuando VISTOBUENO_NOTIFICACIONES=1 y la configuración SMTP está completa.
 
 Seguridad de credenciales:
-    La configuración se lee EXCLUSIVAMENTE de variables de entorno del
-    proceso (os.environ). El módulo nunca carga archivos .env, por lo que no
-    existe razón legítima para que uno viva en el repo. La filtración de
-    VISTOBUENO_SMTP_PASSWORD está bloqueada por el hook de pre-commit
-    (scripts/verificar_secretos.py) y por un paso de escaneo en la CI.
+    Las variables de entorno tienen prioridad sobre la configuración local
+    del operador. La pantalla permite cambiar las credenciales, y la API
+    solo informa si están configuradas. El módulo no carga archivos .env.
 
 El correo es best-effort: un fallo de envío NUNCA debe romper la respuesta
 HTTP de POST /validar (ver wiring en la Actividad 6). El registro es formal
@@ -18,7 +16,6 @@ operador de la herramienta es el personal del repositorio, no el estudiante.
 """
 
 import html
-import os
 import re
 import smtplib
 from email.message import EmailMessage
@@ -26,9 +23,10 @@ from email.utils import formatdate, make_msgid
 from typing import NamedTuple
 
 from .api_models import ValidarResponse
+from .configuracion import valores
 
 # ---------------------------------------------------------------------------
-# Configuración (solo variables de entorno)
+# Configuración SMTP
 # ---------------------------------------------------------------------------
 
 # TODO(Actividad 6): reemplazar por el buzón institucional definitivo una vez
@@ -71,27 +69,28 @@ class ConfigSMTP:
 
     @classmethod
     def desde_entorno(cls) -> ConfigSMTP:
-        """Construye la configuración desde os.environ.
+        """Construye la configuración desde el entorno y la configuración local.
 
         La conversión de puerto es defensiva: un valor no numérico cae al
         puerto por defecto en lugar de romper el request.
         """
+        config = valores()
         try:
-            port = int(os.environ.get("VISTOBUENO_SMTP_PORT", "587"))
+            port = int(config.get("VISTOBUENO_SMTP_PORT", "587"))
         except ValueError:
             port = 587
         return cls(
-            host=os.environ.get("VISTOBUENO_SMTP_HOST", ""),
+            host=config.get("VISTOBUENO_SMTP_HOST", ""),
             port=port,
-            user=os.environ.get("VISTOBUENO_SMTP_USER", ""),
-            password=os.environ.get("VISTOBUENO_SMTP_PASSWORD", ""),
+            user=config.get("VISTOBUENO_SMTP_USER", ""),
+            password=config.get("VISTOBUENO_SMTP_PASSWORD", ""),
             # Mismo criterio que STARTTLS: 1/true/yes habilitan. Antes este
             # flag solo aceptaba el literal "1": poner "true" dejaba el envío
             # apagado sin ningún error visible (hallazgo B4).
-            starttls=os.environ.get("VISTOBUENO_SMTP_STARTTLS", "true").strip().lower()
+            starttls=config.get("VISTOBUENO_SMTP_STARTTLS", "true").strip().lower()
             in ("1", "true", "yes"),
-            remitente=os.environ.get("VISTOBUENO_CORREO_REMITENTE", REMITENTE_POR_DEFECTO),
-            notificaciones=os.environ.get("VISTOBUENO_NOTIFICACIONES", "").strip().lower()
+            remitente=config.get("VISTOBUENO_CORREO_REMITENTE", REMITENTE_POR_DEFECTO),
+            notificaciones=config.get("VISTOBUENO_NOTIFICACIONES", "").strip().lower()
             in ("1", "true", "yes"),
         )
 

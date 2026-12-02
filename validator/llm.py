@@ -19,11 +19,12 @@ Reglas de diseño no negociables (docs/diseno/16_modulo_ia.md):
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 import httpx
+
+from .configuracion import valores
 
 # Valor por defecto documentado del servicio Ollama (no habilita el módulo por
 # sí solo: hace falta definir OLLAMA_URL).
@@ -77,14 +78,15 @@ class LLMConfig:
 
     @classmethod
     def desde_entorno(cls) -> LLMConfig:
-        """Construye la configuración desde os.environ.
+        """Construye la configuración desde el entorno y la configuración local.
 
         La conversión del timeout es defensiva: un valor no numérico cae al
         valor por defecto en lugar de romper el arranque del módulo.
         """
-        url = os.environ.get("OLLAMA_URL", "").strip()
-        model = os.environ.get("OLLAMA_MODEL", "").strip() or DEFAULT_MODEL
-        timeout_raw = os.environ.get("OLLAMA_TIMEOUT", "").strip()
+        config = valores()
+        url = config.get("OLLAMA_URL", "").strip()
+        model = config.get("OLLAMA_MODEL", "").strip() or DEFAULT_MODEL
+        timeout_raw = config.get("OLLAMA_TIMEOUT", "").strip()
         try:
             timeout_s = float(timeout_raw) if timeout_raw else DEFAULT_TIMEOUT_S
         except ValueError:
