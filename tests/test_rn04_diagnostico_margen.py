@@ -26,9 +26,7 @@ def _resultado(atributo: str, valor: int):
     cfg["margenes"][atributo] = valor
     ruta = Path(compilar_docx(cfg))
     try:
-        return next(
-            r for r in validate_docx(str(ruta), REGLAS) if r.rule_id == REGLA[atributo]
-        )
+        return next(r for r in validate_docx(str(ruta), REGLAS) if r.rule_id == REGLA[atributo])
     finally:
         ruta.unlink(missing_ok=True)
 
