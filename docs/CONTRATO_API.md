@@ -1462,7 +1462,8 @@ además un `Origin` que coincida con el de la aplicación.
 
 | Operación | Comportamiento |
 |---|---|
-| `GET /configuracion` | Devuelve el catálogo `campos` y los estados `firma_lista` y `modelo_listo`. |
+| `GET /configuracion` | Devuelve el catálogo `campos` y los estados `firma_lista`, `modelo_listo` y `requiere_recuperacion`. |
+| `POST /configuracion/recuperar` | Respalda el archivo local dañado y restaura los valores predeterminados. Conserva el Modelo B cargado si sigue siendo válido. Si el archivo está sano, deja los ajustes intactos. |
 | `PATCH /configuracion` | Guarda un objeto con nombres de ajustes y valores de texto. Envía `null` para quitar un valor guardado. |
 | `POST /configuracion/modelo-b` | Recibe el Modelo B oficial como `archivo` en un formulario multipart. Verifica todos los campos que el generador debe poder rellenar y guarda una copia local. |
 
@@ -1471,5 +1472,5 @@ aplican al reiniciar. La vigencia del trámite debe ser al menos igual a
 la del autorrelleno. La dirección de Ollama debe tener un puerto válido
 si especifica uno. El catálogo señala los ajustes de arranque,
 compilación y DSpace REST retirado. Los valores de credenciales siempre
-se omiten en la respuesta. Las tres operaciones devuelven el mismo
+se omiten en la respuesta. Las cuatro operaciones devuelven el mismo
 catálogo cuando terminan correctamente.

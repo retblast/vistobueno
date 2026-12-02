@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from validator import configuracion
 from validator.api import _firma_operador, _ruta_plantilla_constancia, app
+from validator.constancia import CAMPOS_MODELO_B
 from validator.llm import LLMConfig
 from validator.notificacion import ConfigSMTP
 
@@ -211,3 +212,70 @@ def test_guardados_concurrentes_no_descartan_otros_campos(local):
         list(executor.map(configuracion.guardar, cambios))
     assert _firma_operador() == "María Torres"
     assert ConfigSMTP.desde_entorno().port == 2525
+
+
+@pytest.mark.parametrize("contenido", [b"{", b"\xff", b"[]", b'{"secreto":"dato-privado-prueba"'])
+def test_recupera_configuracion_danada_sin_exponer_su_contenido(local, tmp_path, contenido):
+    archivo = configuracion.CONFIG_FILE
+    archivo.write_bytes(contenido)
+    lectura = local.get("/configuracion", headers=CABECERAS)
+    assert lectura.status_code == 200
+    assert lectura.json()["requiere_recuperacion"]
+    assert "dato-privado-prueba" not in lectura.text
+    assert (
+        local.patch(
+            "/configuracion", json={configuracion.FIRMA: "María Torres"}, headers=CABECERAS
+        ).status_code
+        == 409
+    )
+    respuesta = local.post("/configuracion/recuperar", headers=CABECERAS)
+    assert respuesta.status_code == 200, respuesta.text
+    assert not respuesta.json()["requiere_recuperacion"]
+    assert "dato-privado-prueba" not in respuesta.text
+    (copia,) = tmp_path.glob("configuracion.danada.*.json")
+    assert copia.read_bytes() == contenido
+    assert archivo.read_bytes() == b"{}"
+    assert (
+        local.patch(
+            "/configuracion", json={configuracion.FIRMA: "María Torres"}, headers=CABECERAS
+        ).status_code
+        == 200
+    )
+    assert _firma_operador() == "María Torres"
+    assert local.post("/configuracion/recuperar", headers=CABECERAS).status_code == 200
+    assert _firma_operador() == "María Torres"
+    assert list(tmp_path.glob("configuracion.danada.*.json")) == [copia]
+
+
+def test_recuperacion_preserva_modelo_y_ajustes_del_entorno(local, monkeypatch):
+    doc = Document()
+    for campo in CAMPOS_MODELO_B:
+        instruccion = OxmlElement("w:fldSimple")
+        instruccion.set(qn("w:instr"), f" MERGEFIELD {campo} ")
+        doc.add_paragraph()._p.append(instruccion)
+    doc.save(configuracion.MODELO_SUBIDO)
+    configuracion.CONFIG_FILE.write_bytes(b"{")
+    monkeypatch.setenv(configuracion.FIRMA, "Firma de administración")
+    assert (
+        local.post(
+            "/configuracion/recuperar", headers={**CABECERAS, "Origin": "http://localhost:9000"}
+        ).status_code
+        == 403
+    )
+    respuesta = local.post("/configuracion/recuperar", headers=CABECERAS)
+    assert respuesta.status_code == 200
+    assert respuesta.json()["firma_lista"]
+    assert respuesta.json()["modelo_listo"]
+    assert _ruta_plantilla_constancia() == configuracion.MODELO_SUBIDO
+    assert _firma_operador() == "Firma de administración"
+
+
+def test_error_de_respaldo_conserva_archivo_original(local, tmp_path, monkeypatch):
+    def fallar(*args):
+        raise OSError("Sin espacio")
+
+    configuracion.CONFIG_FILE.write_bytes(b"{")
+    monkeypatch.setattr(configuracion.shutil, "copyfileobj", fallar)
+    assert local.post("/configuracion/recuperar", headers=CABECERAS).status_code == 500
+    assert configuracion.CONFIG_FILE.read_bytes() == b"{"
+    assert not list(tmp_path.glob("configuracion.danada.*.json"))

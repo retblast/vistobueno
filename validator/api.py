@@ -2442,6 +2442,18 @@ async def leer_configuracion() -> JSONResponse:
     return await _estado_configuracion()
 
 
+@app.post("/configuracion/recuperar", dependencies=[Depends(_acceso_configuracion)])
+async def recuperar_configuracion() -> JSONResponse:
+    """Respalda una configuración dañada y restaura los valores locales."""
+    try:
+        await run_in_threadpool(configuracion.recuperar)
+    except OSError:
+        raise HTTPException(
+            status_code=500, detail="No se pudo respaldar o recuperar la configuración local."
+        ) from None
+    return await _estado_configuracion()
+
+
 @app.patch("/configuracion", dependencies=[Depends(_acceso_configuracion)])
 async def cambiar_configuracion(request: Request) -> JSONResponse:
     """Guarda los valores modificados. Un valor nulo restaura el valor local."""
@@ -2460,6 +2472,11 @@ async def cambiar_configuracion(request: Request) -> JSONResponse:
         raise HTTPException(status_code=422, detail="Los ajustes deben ser textos o valores nulos.")
     try:
         await run_in_threadpool(configuracion.guardar, data)
+    except configuracion.ConfiguracionInvalida:
+        raise HTTPException(
+            status_code=409,
+            detail="La configuración está dañada. Vuelva a abrir la pantalla para recuperarla.",
+        ) from None
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     except OSError:
@@ -2475,6 +2492,11 @@ async def cargar_modelo_b(archivo: UploadFile = File(...)) -> JSONResponse:
     ruta, _ = await _guardar_docx_temporal(archivo)
     try:
         await run_in_threadpool(configuracion.guardar_modelo, Path(ruta))
+    except configuracion.ConfiguracionInvalida:
+        raise HTTPException(
+            status_code=409,
+            detail="La configuración está dañada. Vuelva a abrir la pantalla para recuperarla.",
+        ) from None
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     except OSError:

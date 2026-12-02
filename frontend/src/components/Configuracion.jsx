@@ -147,6 +147,14 @@ export default function Configuracion({ onBack }) {
     })
   }
 
+  async function recuperar() {
+    await ejecutar(async () => {
+      const datos = await consultar('/recuperar', { method: 'POST' })
+      cargar(datos)
+      setMensaje('Configuración recuperada. Revise los ajustes y reinicie VistoBueno para aplicar las vigencias.')
+    })
+  }
+
   async function subirModelo() {
     await ejecutar(async () => {
       const datos = new FormData()
@@ -181,7 +189,18 @@ export default function Configuracion({ onBack }) {
       <h2>Configuración de VistoBueno</h2>
       {error && <p role="alert">{error}</p>}
       <p role="status">{mensaje || (!estado && !error ? 'Cargando configuración…' : '')}</p>
-      {estado && (
+      {estado?.requiere_recuperacion && (
+        <section>
+          <p role="alert">
+            El archivo de configuración está dañado. Al recuperar los ajustes se guarda una copia
+            local del archivo y se restauran los valores predeterminados.
+          </p>
+          <button className="btn-vista on" type="button" disabled={ocupado} onClick={recuperar}>
+            Recuperar configuración
+          </button>
+        </section>
+      )}
+      {estado && !estado.requiere_recuperacion && (
         <form onSubmit={guardar}>
           <fieldset>
             <legend>Constancia y registro</legend>

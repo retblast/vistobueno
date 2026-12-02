@@ -32,3 +32,21 @@ test('envía los cambios sin sustituir la contraseña al dejarla vacía', async 
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Ajustes guardados.'))
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ [firma]: 'María Torres' })
 })
+
+test('ofrece recuperar el archivo dañado y vuelve al formulario', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({
+      campos,
+      requiere_recuperacion: true,
+    }), { headers: { 'content-type': 'application/json' } }))
+    .mockResolvedValueOnce(respuesta())
+  vi.stubGlobal('fetch', fetch)
+  render(<Configuracion onBack={() => {}} />)
+  const boton = await screen.findByRole('button', { name: 'Recuperar configuración' })
+  expect(screen.queryByLabelText('Nombre para la columna FIRMA')).toBeNull()
+  fireEvent.click(boton)
+  expect(await screen.findByLabelText('Nombre para la columna FIRMA')).toBeVisible()
+  expect(screen.getByRole('status')).toHaveTextContent('Configuración recuperada.')
+  expect(fetch.mock.calls[1][0]).toBe('/configuracion/recuperar')
+  expect(fetch.mock.calls[1][1].method).toBe('POST')
+})

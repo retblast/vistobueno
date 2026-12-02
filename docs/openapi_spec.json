@@ -523,6 +523,23 @@
         }
       }
     },
+    "/configuracion/recuperar": {
+      "post": {
+        "summary": "Recuperar Configuracion",
+        "description": "Respalda una configuración dañada y restaura los valores locales.",
+        "operationId": "recuperar_configuracion_configuracion_recuperar_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/configuracion/modelo-b": {
       "post": {
         "summary": "Cargar Modelo B",

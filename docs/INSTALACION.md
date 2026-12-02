@@ -252,7 +252,12 @@ Red, compilación y herramientas de ensayo muestran dónde se configuran.
 La aplicación guarda los valores en `recursos/configuracion.local.json` y
 copia el Modelo B cargado a `recursos/modelo-b-local.docx`. Los archivos
 permanecen en el equipo. Mantén la carpeta protegida por la cuenta del
-operador si guardas credenciales SMTP.
+operador si guardas credenciales SMTP. Si aparece el aviso de archivo
+dañado, pulsa **Recuperar configuración**. VistoBueno conserva una copia
+en `recursos/configuracion.danada.*.json` y restaura los ajustes
+predeterminados. Si el Modelo B cargado sigue siendo válido, se conserva.
+Revisa la firma y los ajustes avanzados. Reinicia VistoBueno para aplicar
+las vigencias restauradas.
 
 También se admiten las instalaciones anteriores. La API puede usar
 `recursos/firma.txt` y `recursos/TESIS DIGITAL MODELO B-2026.docx` como

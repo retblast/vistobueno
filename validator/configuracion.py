@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -149,16 +150,50 @@ CAMPOS = (
 _EDITABLE = {campo.nombre: campo for campo in CAMPOS if campo.modo in {"local", "reinicio"}}
 
 
+class ConfiguracionInvalida(ValueError):
+    """El archivo local no contiene ajustes legibles."""
+
+
 def _leer() -> dict[str, str]:
     try:
         data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
+    except ValueError, RecursionError:
+        raise ConfiguracionInvalida("El archivo local de configuración está dañado.") from None
     if not isinstance(data, dict) or any(
         name not in _EDITABLE or not isinstance(value, str) for name, value in data.items()
     ):
-        raise ValueError("El archivo de configuración tiene un formato inválido.")
+        raise ConfiguracionInvalida("El archivo local de configuración está dañado.")
     return data
+
+
+def recuperar() -> None:
+    """Respalda el archivo dañado y restaura los ajustes locales."""
+    with _LOCK:
+        try:
+            _leer()
+        except ConfiguracionInvalida:
+            pass
+        else:
+            return
+
+        with CONFIG_FILE.open("rb") as original:
+            copia = tempfile.NamedTemporaryFile(
+                dir=CONFIG_FILE.parent, prefix="configuracion.danada.", suffix=".json", delete=False
+            )
+            respaldo = Path(copia.name)
+            try:
+                with copia:
+                    shutil.copyfileobj(original, copia)
+            except OSError:
+                respaldo.unlink(missing_ok=True)
+                raise
+
+        ajustes = {}
+        if modelo_valido(MODELO_SUBIDO):
+            ajustes[MODELO] = str(MODELO_SUBIDO)
+        _guardar_archivo(CONFIG_FILE, json.dumps(ajustes).encode("utf-8"))
 
 
 def _externo(nombre: str) -> bool:
@@ -338,7 +373,12 @@ def guardar_modelo(path: Path) -> None:
 
 
 def estado() -> dict:
-    config = _leer()
+    try:
+        config = _leer()
+        requiere_recuperacion = False
+    except ConfiguracionInvalida:
+        config = {}
+        requiere_recuperacion = True
     campos = []
     for campo in CAMPOS:
         externo = _externo(campo.nombre)
@@ -364,6 +404,7 @@ def estado() -> dict:
         )
     return {
         "campos": campos,
+        "requiere_recuperacion": requiere_recuperacion,
         "firma_lista": bool(firma()),
         "modelo_listo": modelo_valido(ruta_modelo()),
     }
