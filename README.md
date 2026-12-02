@@ -114,7 +114,7 @@ Ambos reglamentos en PDF escaneado estaban pendientes de OCR (ver README anterio
 > - `unt_format_rules_schema.yaml` — formato **legacy** (checks con
 >   `mecanismo_verificable`). Es la fuente histórica (Semana 2); la API ya no lo
 >   carga.
-> - `reglas_unt.yaml` — formato **DSL** (autómatas/analizadores), **54 reglas**:
+> - `reglas_unt.yaml` — formato **DSL** (autómatas/analizadores), **56 reglas**:
 >   las 32 legacy migradas (F1) + 9 reglas antes no-deterministas mecanizadas
 >   a mano en la F3 (tokenizer + analizadores de conteo/lista/hipervínculo)
 >   + `indice_paginas_separadas` (paginación real por `w:lastRenderedPageBreak`)
@@ -126,6 +126,8 @@ Ambos reglamentos en PDF escaneado estaban pendientes de OCR (ver README anterio
 >   los preliminares, el cuerpo, las referencias y los anexos. Excluye las
 >   tablas, los títulos de sección, los captions y las entradas del índice.
 >   El motor legacy comprueba la fuente del cuerpo.
+>   Las reglas del índice comprueban títulos en los preliminares y leen
+>   las entradas guardadas por el índice automático de Word.
 > - `reglas_unt_pendientes.yaml` — las **5 estructuras que faltan** (proyecto
 >   cuantitativo/cualitativo, informe cuantitativo/cualitativo y trabajo de
 >   suficiencia profesional), con `deteccion_tipo_documento` incluida.
@@ -177,7 +179,7 @@ scripts/
   migrar_legacy_a_dsl.py          # Migra YAML legacy → DSL
   ocr_pdfs.py                     # OCR de reglamentos escaneados
 
-reglas_unt.yaml            # Reglas en formato DSL (54 reglas) - lo carga la API
+reglas_unt.yaml            # Reglas en formato DSL (56 reglas) - lo carga la API
 reglas_unt_pendientes.yaml # 5 estructuras implementadas y sin probar (no lo carga la API)
 reglas_dsl_ejemplo.yaml    # Ejemplo de reglas DSL
 ```
@@ -257,10 +259,7 @@ incluye los **tests de propiedad** (F6): un factory
 determinista de DOCX (`tests/docx_factory.py`, descompuesto en
 `tests/_xml_constants.py`, `tests/_docx_builder.py` y `tests/_mutations.py`;
 este último **sincroniza sus mutaciones con `reglas_unt.yaml` al importar`)
-genera un documento "bueno" (44 de 54 evaluadas; las 10 reglas de otros tipos
-—las 2 estructuras alternativas, los mínimos de referencias/anexos de
-cualitativo y revisión, y la carátula del Proyecto— no le aplican, porque el
-documento es un plan cuantitativo) y 49
+genera un documento "bueno" (45 de 56 reglas evaluadas, 11 no aplicables) y
 mutaciones de una sola propiedad
 (`tests/test_propiedad.py`), verificando que un desvío mínimo invalida solo
 su regla. Sobre eso, las **mejoras de ingeniería F4** agregaron: un **linter

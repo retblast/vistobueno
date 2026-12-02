@@ -237,7 +237,7 @@ def _rango_cuerpo(doc) -> tuple[list, int, int]:
                 return i
         return None
 
-    inicio = _timbre(re.compile(r"^INTRODUCCI"))
+    inicio = _timbre(re.compile(r"^(?:(?:[IVXLCDM]+|\d+)\.\s*)?INTRODUCCI"))
     fin = None
     for pat in (re.compile(r"^REFERENCIAS"), re.compile(r"^BIBLIOGRAF"), re.compile(r"^ANEXOS")):
         fin = _timbre(pat, desde=inicio if inicio is not None else 0)
@@ -247,6 +247,17 @@ def _rango_cuerpo(doc) -> tuple[list, int, int]:
     start = inicio + 1 if inicio is not None else 0
     end = fin if fin is not None else len(paras)
     return paras, start, end
+
+
+def _titulos_preliminares(doc) -> set:
+    """Encabezados de nivel superior anteriores al cuerpo."""
+    paras, inicio, fin = _rango_cuerpo(doc)
+    titulos = set()
+    for p in paras[: inicio - 1 if inicio else fin]:
+        estilo = p.find(f"{W}pPr/{W}pStyle")
+        if estilo is not None and es_heading(estilo.get(W + "val")):
+            titulos.add(p)
+    return titulos
 
 
 def _cuerpo_paras(doc) -> set:
@@ -318,7 +329,11 @@ def _cuerpo_prosa(doc, styles=None) -> set:
 # Estilos de párrafo cuyo contenido genera Word (índice de contenidos, lista
 # de tablas y de figuras). No son prosa del autor: su tipografía viene de los
 # estilos del campo, no de lo que escribió el estudiante (RN-15).
-_REX_ESTILO_GENERADO = re.compile(r"^(toc|tdc)\d+$", re.I)
+def es_estilo_entrada_indice(style_id: str | None) -> bool:
+    """¿El identificador es un estilo de entrada de índice de Word?"""
+    return bool(style_id and re.fullmatch(r"(?:toc|tdc)[1-9]", style_id, re.I))
+
+
 # Estilos de título de tabla o de figura. El manual prescribe su formato
 # (APA) y no el de la prosa (RN-15).
 _REX_ESTILO_CAPTION = re.compile(r"^(caption|descripcin|descripcion)$", re.I)
@@ -331,7 +346,7 @@ def _es_estilo_generado(style_id: str | None, resolutor: ResolvedorFormato) -> b
     visible (`toc 1`, `table of figures`), que es el que Word escribe en el
     documento.
     """
-    if style_id and _REX_ESTILO_GENERADO.match(style_id):
+    if es_estilo_entrada_indice(style_id):
         return True
     for nombre in resolutor.nombres_estilo(style_id) if style_id else []:
         n = nombre.strip().lower()
@@ -884,6 +899,7 @@ class ExtractedDocx:
     # Párrafos de la carátula (primera sección; issue handover #3): las
     # reglas de carátula validan SOLO estos, no keywords repetidas en el cuerpo.
     _caratula: set = field(default_factory=set, repr=False)
+    _titulos_preliminares: set = field(default_factory=set, repr=False)
     # Párrafos de prosa de todo el manuscrito (RN-15): carátula,
     # preliminares, cuerpo, referencias y anexos. Sin tablas, títulos ni
     # contenido generado por Word.
@@ -1082,7 +1098,8 @@ class ExtractedDocx:
         cuerpo (márgenes, papel), lo que deja fuera las secciones landscape
         de anexos; con `contexto == "caratula"`, por los párrafos de la
         primera sección (carátula); con `contexto == "manuscrito"`, por la
-        prosa de todo el manuscrito (RN-15).
+        prosa de todo el manuscrito (RN-15). `titulos_preliminares` selecciona
+        los títulos anteriores a la Introducción.
         """
         clave = (parte, contexto, xpath_expr)
         if clave in self._cache:
@@ -1118,6 +1135,8 @@ class ExtractedDocx:
                 nodos = [n for n in nodos if self.is_cuerpo_prosa(n)]
             if contexto == "manuscrito":
                 nodos = [n for n in nodos if self.is_manuscrito(n)]
+            if contexto == "titulos_preliminares":
+                nodos = [n for n in nodos if _para_ancestor(n) in self._titulos_preliminares]
             if contexto == "seccion_cuerpo":
                 nodos = [n for n in nodos if self.es_seccion_cuerpo(n)]
         self._cache[clave] = nodos
@@ -1251,6 +1270,7 @@ def extract(docx_path: str) -> ExtractedDocx:
         _cuerpo=_cuerpo_paras(document),
         _cuerpo_prosa=_cuerpo_prosa(document, styles),
         _manuscrito=_manuscrito_prosa(document, styles),
+        _titulos_preliminares=_titulos_preliminares(document),
         _caratula=_caratula_paras(document),
         _caratula_ficha=_caratula_ficha_paras(document),
         _secciones_cuerpo=_secciones_cuerpo(document),

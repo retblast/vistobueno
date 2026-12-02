@@ -44,6 +44,7 @@ from .extractor import (
     CicloEstilosError,
     ExtractedDocx,
     W,
+    es_estilo_entrada_indice,
     text_of,
 )
 from .tokenizer import PARRAFO, TITULO, es_heading, seccion, solo, tokenizar
@@ -1164,6 +1165,20 @@ def _texto_con_tabs(nodo) -> str:
     return "".join(partes)
 
 
+def _entradas_campo_indice(bloque) -> list:
+    """Entradas de un índice automático dentro de un control de Word."""
+    galeria = bloque.find(f"{W}sdtPr/{W}docPartObj/{W}docPartGallery")
+    contenido = bloque.find(W + "sdtContent")
+    if galeria is None or galeria.get(W + "val") != "Table of Contents" or contenido is None:
+        return []
+    entradas = []
+    for p in contenido.findall(W + "p"):
+        estilo = p.find(f"{W}pPr/{W}pStyle")
+        if estilo is not None and es_estilo_entrada_indice(estilo.get(W + "val")):
+            entradas.append(p)
+    return entradas
+
+
 def _entradas_indice(extracted: ExtractedDocx, regex_indice: str = REFERENCIA_INDICE) -> list[dict]:
     """Entradas del índice de contenidos en orden de documento.
 
@@ -1171,7 +1186,8 @@ def _entradas_indice(extracted: ExtractedDocx, regex_indice: str = REFERENCIA_IN
     `regex_indice` (solo estilos de encabezado), hasta el siguiente título
     de cualquier nivel. Se acumulan TODAS las regiones que matcheen (la
     plantilla usa un único "Índice"; el factory "ÍNDICE" + "INDICE DE
-    CONTENIDOS"). Cada entrada lleva su nodo `w:p` (para `ultimo_nodo`).
+    CONTENIDOS"). En estas regiones también se leen las entradas del índice
+    automático de Word. Cada entrada conserva su nodo `w:p`.
     """
     body = extracted.document.find(W + "body")
     if body is None:
@@ -1179,15 +1195,25 @@ def _entradas_indice(extracted: ExtractedDocx, regex_indice: str = REFERENCIA_IN
     rx = re.compile(regex_indice, re.IGNORECASE)
     entradas: list[dict] = []
     en_region = False
-    for p in body.findall(W + "p"):
-        st = p.find(f"{W}pPr/{W}pStyle")
-        estilo = st.get(W + "val") if st is not None else ""
-        texto = _texto_con_tabs(p).strip()
-        if es_heading(estilo):
-            en_region = bool(rx.search(_sin_acentos(texto)))
+    for bloque in body:
+        if bloque.tag == W + "p":
+            st = bloque.find(f"{W}pPr/{W}pStyle")
+            if st is not None and es_heading(st.get(W + "val")):
+                texto = _texto_con_tabs(bloque).strip()
+                en_region = bool(rx.search(_sin_acentos(texto)))
+                continue
+        if not en_region:
             continue
-        if en_region and texto:
-            entradas.append({"texto": texto, "nivel": 1, "nodo": p})
+        if bloque.tag == W + "p":
+            parrafos = [bloque]
+        elif bloque.tag == W + "sdt":
+            parrafos = _entradas_campo_indice(bloque)
+        else:
+            continue
+        for p in parrafos:
+            texto = _texto_con_tabs(p).strip()
+            if texto:
+                entradas.append({"texto": texto, "nivel": 1, "nodo": p})
     return entradas
 
 
@@ -1848,13 +1874,14 @@ class AnalizadorExtraccion(Analizador):
 # ---------------------------------------------------------------------------
 
 _ROMANOS = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+_ROMANO_CANONICO = re.compile(r"m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})")
 
 
 def _parse_romano(texto: str) -> int | None:
-    """Convierte un número romano mayúscula a entero, o None si no es válido."""
-    s = texto.strip().upper()
-    if not s or not re.fullmatch(r"[IVXLCDM]+", s):
+    """Convierte un número romano canónico en minúsculas a entero."""
+    if not texto or not _ROMANO_CANONICO.fullmatch(texto):
         return None
+    s = texto.upper()
     total = 0
     for i, c in enumerate(s):
         v = _ROMANOS[c]
@@ -1866,11 +1893,13 @@ def _parse_romano(texto: str) -> int | None:
 
 
 def _parse_arabigo(texto: str) -> int | None:
-    """Convierte un número arábigo a entero, o None si no lo es."""
-    s = texto.strip()
-    if not re.fullmatch(r"\d+", s):
+    """Convierte un número de página arábigo positivo a entero."""
+    if not re.fullmatch(r"[0-9]+", texto):
         return None
-    return int(s)
+    try:
+        return int(texto) or None
+    except ValueError:
+        return None
 
 
 def _numero_pagina_indice(texto: str) -> tuple[str | None, str]:
@@ -1888,10 +1917,9 @@ def _numero_pagina_indice(texto: str) -> tuple[str | None, str]:
     índices reales de Word el tabulador puede no llegar (AUD-01) y quedar
     «Dedicatoriaii» o «1.1.3.Antecedentes10».
 
-    El sufijo pegado solo se acepta con dos o más caracteres para no
-    confundir el final de un título con una página (así «General» no pierde
-    su «l» por un «l» romano suelto, y «Anexo 1» no se lee como página 1
-    cuando el título termina en dígito aislado).
+    Solo se prueban i, v o x como sufijos romanos de un carácter. Esto evita
+    leer la l de «General» como página. Un dígito separado del título puede
+    ser un número de página o parte del título.
     """
     partes = texto.split()
     if not partes:
@@ -1899,23 +1927,25 @@ def _numero_pagina_indice(texto: str) -> tuple[str | None, str]:
     ultimo = partes[-1]
     if _parse_romano(ultimo) is not None or _parse_arabigo(ultimo) is not None:
         return ultimo, "ok"
+    if re.fullmatch(r"[+-]?[0-9]+|[ivxlcdm]+", ultimo, re.I):
+        return None, "malformada"
     # Sufijo pegado: dígitos (hasta 4) o romano de 2 a 7 caracteres.
     m = re.search(r"(?<=[^\d.])(\d{1,4})$", ultimo)
     if m:
         return m.group(1), "ok"
-    m = re.search(r"(?<=[^\s])([ivxlcdmIVXLCDM]{2,7})$", ultimo)
-    if m:
+    m = re.search(r"(?<=[^\s])([ivxlcdm]{2,7})$", ultimo)
+    if m and _parse_romano(m.group(1)) is not None:
         return m.group(1), "ok"
     # Romano pegado de UN solo carácter: solo se acepta si es i, v o x, los
     # únicos de una cifra que aparecen como página de preliminares (hasta
     # «x»). Así «Índicev» se lee como página 5, pero «General» no se
     # confunde con la página «l» (50).
-    m = re.search(r"(?<=[^\s])([ivxIVX])$", ultimo)
+    m = re.search(r"(?<=[^\s])([ivx])$", ultimo)
     if m:
         return m.group(1), "ok"
     # Parece una página (tiene dígitos o es solo letras romanas) pero no
     # se puede leer: es un defecto de formato, no una entrada sin página.
-    if any(c.isdigit() for c in ultimo) or re.fullmatch(r"[ivxlcdmIVXLCDM]+", ultimo):
+    if any(c.isdigit() for c in ultimo):
         return None, "malformada"
     return None, "sin_pagina"
 
@@ -1947,6 +1977,8 @@ class AnalizadorNumeracionPaginas(Analizador):
         if operacion != "secuencia_paginas":
             return False, f"operación '{operacion}' no soportada"
 
+        self.no_aplica = False
+        self.ultimo_nodo = None
         entradas = _entradas_indice(extracted, self.config.get("regex_indice", REFERENCIA_INDICE))
         if not entradas:
             self.no_aplica = True
@@ -1956,7 +1988,6 @@ class AnalizadorNumeracionPaginas(Analizador):
         paginas: list[tuple[int, str, str]] = []  # (valor_entero, tipo, texto_original)
         fallos_parseo: list[str] = []
         sin_pagina: list[str] = []
-        self.ultimo_nodo = None
         for e in entradas:
             num_texto, estado = _numero_pagina_indice(e["texto"])
             if estado == "malformada":

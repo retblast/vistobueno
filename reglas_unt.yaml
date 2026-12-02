@@ -1402,35 +1402,27 @@ reglas:
       original: ANEXOS
 - id: indice_subdivisiones
   tipo: presencia_xml
-  descripcion: 'El Índice se subdivide en: índice de contenidos, índice de tablas y índice de figuras;
-    cada uno en página separada'
-  valor_esperado: índice de contenidos + índice de tablas + índice de figuras, en páginas separadas
+  descripcion: Los preliminares incluyen un índice de contenidos, un índice de tablas y un índice de figuras
+  valor_esperado: títulos de los tres índices en los preliminares
   severidad: warning
   ubicacion: Sección Índice (párr. 192-196)
   fuente: MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx
   cita: '"Se subdivide: índice de contenidos, tablas y figuras (cada índice debe presentarse en páginas
     separadas)."'
-  # Revisión PR #102: el primer ítem comparaba `contains(..., 'contenidos')`,
-  # que también coincide con prosa del cuerpo ("los contenidos de…"), así que
-  # la regla pasaba sin comprobar que existiera el índice de contenidos. Ahora
-  # exige el TEXTO COMPLETO del título: "Índice" (tesis aprobada) o "Índice de
-  # contenidos". Los ítems de tablas y figuras conservan `contains` (límite
-  # conocido: una mención en prosa también los satisface); no se endurecen sin
-  # plantillas reales para contrastar.
+  # RN-08: compara títulos completos, con y sin tilde. La separación física
+  # se comprueba en indice_paginas_separadas.
   presencia_xml:
   - parte: document
-    contexto: todos
-    xpath: //w:body//w:p[normalize-space(translate(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'), 'áéíóúüñ', 'aeiouun')) = 'indice de contenidos' or normalize-space(translate(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'), 'áéíóúüñ', 'aeiouun')) = 'indice']
+    contexto: titulos_preliminares
+    xpath: //w:body/w:p[normalize-space(translate(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'), 'áéíóúüñ', 'aeiouun')) = 'indice de contenidos' or normalize-space(translate(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'), 'áéíóúüñ', 'aeiouun')) = 'indice']
     comparacion: exists
   - parte: document
-    contexto: todos
-    xpath: //w:body//w:p[contains(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'),
-      'tablas')]
+    contexto: titulos_preliminares
+    xpath: //w:body/w:p[normalize-space(translate(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'), 'áéíóúüñ', 'aeiouun')) = 'indice de tablas']
     comparacion: exists
   - parte: document
-    contexto: todos
-    xpath: //w:body//w:p[contains(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'),
-      'figuras')]
+    contexto: titulos_preliminares
+    xpath: //w:body/w:p[normalize-space(translate(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'), 'áéíóúüñ', 'aeiouun')) = 'indice de figuras']
     comparacion: exists
 
 # ============================================================

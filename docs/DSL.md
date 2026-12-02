@@ -110,7 +110,7 @@ Verifica atributos de nodos o su presencia vía XPath.
 ```yaml
 atributo_xml:
   parte: document | footer | header     # defecto: document
-  contexto: todos | cuerpo | cuerpo_prosa | seccion_cuerpo | caratula  # defecto: todos
+  contexto: todos | cuerpo | cuerpo_prosa | seccion_cuerpo | caratula | titulos_preliminares
   xpath: //w:sectPr[1]/w:pgSz
   atributo: "@w:w"                      # solo para comparaciones de valor
   comparacion: eq | all_eq | contains | exists | not_exists
@@ -128,12 +128,15 @@ atributo_xml:
 - `tolerancia` (número, opcional) permite `eq`/`all_eq` numéricos con un
   desvío máximo: el valor cumple si `|valor - esperado| <= tolerancia`.
   Se usa p. ej. en `sangria_parrafo` (esperado 720 twips, tolerancia 12) para
-  aceptar los 708/709 twips (~1.25 cm) de las plantillas oficiales, y en los
-  márgenes (esperado 1417.32 twips, tolerancia 1) para aceptar 1417 y 1418.
+  aceptar los 708/709 twips (~1.25 cm) de las plantillas oficiales. El PR #138
+  propone aplicarla a los márgenes: 1417.32 twips con tolerancia de 1 twip
+  acepta 1417 y 1418.
   Si el valor o el esperado no son numéricos, se compara por igualdad exacta.
 - `contexto: cuerpo` restringe la consulta al cuerpo real (entre el heading
   "Introducción" y el de "Referencias"/"Bibliografía"/"Anexos") y excluye
   títulos, párrafos vacíos y líneas de caption `Nota.`/`Fuente.`.
+- `contexto: titulos_preliminares` selecciona encabezados de nivel superior
+  anteriores a la Introducción. `indice_subdivisiones` usa este contexto.
 - `contexto: cuerpo_prosa` es un subconjunto de `cuerpo` que además excluye
   ítems de lista (`w:numPr` directo o estilo cuyo `w:name` sea
   `List Paragraph`), títulos de tabla y figura (estilo cuyo `w:name` contenga
@@ -631,22 +634,26 @@ numeracion_paginas:
   regex_indice: "^indice(\\s+de\\s+contenidos)?$"
 ```
 
-- La página de cada entrada es su **último token** separado por espacios (el
-  tabulador de Word ya llega como espacio).
-- **Invariante 1 — página parseable:** cada página debe ser un romano
-  (`vii`, `xii`) o un arábigo (`13`, `115`). Una página que no parsea falla
-  con `paginas_invalidas`.
+- Se leen las entradas de la región de contenidos. En un control de Word
+  de la galería `Table of Contents` se incluyen los párrafos con estilo
+  `TOC1` a `TOC9` o `TDC1` a `TDC9`.
+- Se lee el último token como número de página. Se admiten tabuladores y
+  sufijos pegados. Un dígito separado puede pertenecer al título.
+- Cada página debe ser un romano canónico en minúsculas (`vii`, `xii`)
+  o un arábigo positivo (`13`, `115`). Un valor inválido produce
+  `paginas_invalidas`.
 - **Invariante 2 — orden no-decreciente:** los romanos van antes que los
   arábigos, y dentro de cada grupo el valor no disminuye. Un romano después de
   un arábigo falla con `roman_despues_arabigo`; un arábigo menor que el
   anterior falla con `arabigo_decreciente`.
 - **Invariante 3 — transición:** el primer arábigo debe ser el último romano
   más uno. Si no, falla con `transicion_invalida`.
-- Sin región de índice, o con entradas que no imprimen página, la regla
-  **pasa (n/a)**.
+- Si ninguna entrada imprime página, la regla no aplica. Si solo algunas
+  imprimen página, se informa `entradas_sin_pagina`.
 
-Un documento con solo romanos o solo arábigos pasa: no hay transición que
-verificar.
+Con un solo sistema de numeración se verifica el orden. Para comprobar
+la página real de cada título, actualizar el campo y revisar el índice en
+Word.
 
 Usado por la regla *numeracion_secuencia_paginas* (warning, Manual párr. 139-140;
 RN-08).
@@ -836,7 +843,7 @@ generadas del índice. `fuente_principal` usa este contexto.
 | `validator/compilador.py` | `CompilerDSL`, `ReglaCompilada`, `AutomataSecuencia`, `GramaticaEstructuraAnalizador`, `AutomataPila` | Compila el YAML DSL → analizadores y produce `List[RuleResult]` |
 | `validator/engine.py` | `validate_docx` (modificado) | Detecta el formato (DSL vs legacy) y delega |
 | `reglas_dsl_ejemplo.yaml` | — | Archivo de ejemplo completo del formato DSL |
-| `reglas_unt.yaml` | — | 54 reglas de producción, incluidas `deteccion_tipo_documento` y `track_changes_sin_resolver` |
+| `reglas_unt.yaml` | — | 56 reglas de producción, incluidas `deteccion_tipo_documento` y `track_changes_sin_resolver` |
 | `reglas_unt_pendientes.yaml` | — | 5 estructuras implementadas y **sin** probar contra documentos reales (no hay plantillas de esos tipos); no lo carga la API |
 
 ---

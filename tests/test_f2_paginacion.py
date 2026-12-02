@@ -26,6 +26,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+import pytest
 from docx_factory import (
     aplicar_mutacion,
     compilar_docx,
@@ -614,6 +615,29 @@ def test_subdivisiones_no_confunde_prosa_con_el_indice():
     finally:
         Path(path).unlink(missing_ok=True)
     assert not r.passed, r.found
+
+
+@pytest.mark.parametrize("caso", ["preliminares", "prosa", "cuerpo"])
+def test_subdivisiones_solo_acepta_titulos_preliminares(caso):
+    def titulo(texto):
+        return f'<w:p><w:pPr><w:pStyle w:val="Ttulo1"/></w:pPr><w:r><w:t>{texto}</w:t></w:r></w:p>'
+
+    indice = titulo("Índice")
+    intro = titulo("I. Introducción")
+    titulos = [titulo("Índice de tablas"), titulo("Índice de figuras")]
+    bloques = {
+        "preliminares": [indice, *titulos, intro],
+        "prosa": [indice, _para("Índice de tablas"), _para("Índice de figuras"), intro],
+        "cuerpo": [indice, intro, *titulos],
+    }
+    reglas = load_rules(str(YAML_PATH))
+    regla = next(r for r in reglas["reglas"] if r["id"] == "indice_subdivisiones")
+    path = Path(_make_docx(bloques[caso]))
+    try:
+        resultado = validate_docx(str(path), {"reglas": [regla]})[0]
+    finally:
+        path.unlink()
+    assert resultado.passed is (caso == "preliminares"), resultado.found
 
 
 # ---------------------------------------------------------------------------

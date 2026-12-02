@@ -533,17 +533,21 @@ class TestSinCambioDeComportamiento:
         marca a propósito. NM-02 añade los dos bloques de FACULTAD/ESCUELA en
         4 de las 5; el patrón del asesor ya no suma un error espurio porque
         evalúa el párrafo del nombre. La evaluación es orientativa; no es un
-        bug.
+        bug. RN-08 evalúa el índice automático y avisa si un título guardado
+        en el índice no coincide con el título del manuscrito.
         """
         base = self._ruta_plantilla(nombre)
         if not base.exists():
             pytest.skip("las plantillas de recursos/ no están disponibles en este entorno")
         res = validate_docx(str(base), load_rules(str(RUTA_REGLAS)))
         errores = {r.rule_id for r in res if not r.passed and r.severity.value == "error"}
-        warnings = [r for r in res if not r.passed and r.severity.value == "warning"]
+        warnings = {r.rule_id for r in res if not r.passed and r.severity.value == "warning"}
+        secuencia = next(r for r in res if r.rule_id == "numeracion_secuencia_paginas")
         esperados = self.ERRORES_BASE if nombre == self.PLANTILLAS[0] else self.ERRORES_NM_02
         assert errores == esperados, sorted(errores)
-        assert len(warnings) == 9, [r.rule_id for r in warnings]
+        assert len(warnings) == 10, sorted(warnings)
+        assert {"indice_subdivisiones", "indice_apunta_secciones"} <= warnings
+        assert secuencia.aplicable and secuencia.passed
         assert build_report(res)["semaforo"] == "rojo"
 
 

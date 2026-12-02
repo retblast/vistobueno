@@ -73,6 +73,11 @@ En `resultados`, `fuente_principal` evalúa Times New Roman en la prosa
 de la carátula, los preliminares, el cuerpo, las referencias y los anexos.
 La regla excluye tablas, títulos de sección, captions y entradas del índice.
 
+`indice_subdivisiones` comprueba los títulos de los índices en los
+preliminares. Las reglas de contenidos también leen las entradas de un
+índice automático de Word. La comprobación de la secuencia usa los
+números guardados en el DOCX.
+
 ```json
 {
   "semaforo": "verde",

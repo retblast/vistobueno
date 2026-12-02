@@ -85,10 +85,14 @@ La regla `numeracion_secuencia_paginas` (RN-08) aplica estas mediciones y la
 tesis aprobada la pasa: las 48 entradas imprimen página, el orden no
 decreciente y la primera arábiga (13) es la última romana (12) más uno.
 
-Las cinco plantillas oficiales guardan el índice dentro de un `w:sdt` (el
-campo TOC de Word), que el extractor no recorre, así que la regla no aplica
-en ellas. Sus 46 entradas sí obeyecen los tres invariantes: romanos ii a ix,
-arábigos 10 a 24 y primera arábiga = última romana + 1.
+Las cinco plantillas oficiales guardan el índice dentro de un `w:sdt`.
+La regla evalúa las 46 entradas de cada plantilla. Todas cumplen la
+secuencia, con romanos de ii a ix y arábigos de 10 a 24. La regla de
+correspondencia señala la entrada «Específicos», cuyo título en el
+manuscrito incluye una indicación para el asesor.
+
+Las plantillas conservan sus 2 o 4 errores. Cada una tiene 10 avisos
+y 41 reglas evaluadas. La tesis aprobada pasa las cinco reglas del índice.
 
 ## Detección del tipo de documento
 

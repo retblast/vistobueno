@@ -617,7 +617,18 @@ def _document_xml(cfg: dict) -> str:
             if cfg.get("cambios_seguimiento"):
                 paras.append(_track_change_para(cfg))
         if h == "INDICE DE CONTENIDOS":
-            paras.extend(_tdc_para(e) for e in cfg.get("tdc_entradas", []))
+            entradas = [_tdc_para(e) for e in cfg.get("tdc_entradas", [])]
+            if cfg.get("tdc_campo_word"):
+                paras.append(
+                    "<w:sdt><w:sdtPr><w:docPartObj>"
+                    '<w:docPartGallery w:val="Table of Contents"/>'
+                    "</w:docPartObj></w:sdtPr><w:sdtContent>"
+                    '<w:p><w:pPr><w:pStyle w:val="TtuloTDC"/></w:pPr>'
+                    "<w:r><w:t>Tabla de contenido</w:t></w:r></w:p>"
+                    f"{''.join(entradas)}</w:sdtContent></w:sdt>"
+                )
+            else:
+                paras.extend(entradas)
         if h == "RESUMEN":
             paras.append(
                 _body_para(" ".join(f"resumen{i}" for i in range(cfg["resumen_palabras"])))

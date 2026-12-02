@@ -49,11 +49,42 @@ def _build_tdc_docx(tdc_entradas: list[tuple[int, str]], tmp_path: Path) -> str:
 
 
 def test_secuencia_valida_pasa(docx_base):
-    """El documento base tiene secuencia válida: romanos iii,v,vii y arábigos 1..35."""
+    """El documento base tiene romanos iii, v, vii y arábigos 8 a 42."""
     res = _resultado(docx_base, "numeracion_secuencia_paginas")
     assert res is not None
     assert res["passed"] is True
     assert res["severity"] == "warning"
+
+
+@pytest.mark.parametrize(("pagina", "cumple"), [("8", True), ("0", False)])
+def test_indice_automatico_de_word(pagina, cumple):
+    cfg = configuracion_base()
+    cfg["tdc_campo_word"] = True
+    cfg["tdc_entradas"] = [
+        (1, "ABSTRACT\tvii"),
+        (1, f"I. INTRODUCCIÓN\t{pagina}"),
+    ]
+    path = Path(compilar_docx(cfg))
+    try:
+        res = _resultado(str(path), "numeracion_secuencia_paginas")
+    finally:
+        path.unlink()
+    assert res is not None and res["passed"] is cumple
+    if not cumple:
+        assert "paginas_invalidas" in res["found"]
+
+
+@pytest.mark.parametrize("pagina", ["0", "-1", "IIII", "iiii", "IV", "iiv"])
+def test_folio_invalido_no_cuenta_como_pagina(pagina):
+    cfg = configuracion_base()
+    cfg["tdc_entradas"] = [(1, f"PRESENTACIÓN\t{pagina}")]
+    path = Path(compilar_docx(cfg))
+    try:
+        res = _resultado(str(path), "numeracion_secuencia_paginas")
+    finally:
+        path.unlink()
+    assert res is not None and not res["passed"]
+    assert "paginas_invalidas" in res["found"]
 
 
 def test_pagina_no_parseable_falla(tmp_path):

@@ -259,6 +259,11 @@ def _document_xml(conforme: bool, estructura: bool, detectable: bool = False) ->
     for h in subset:
         if not estructura and not detectable and h not in ("INTRODUCCIÓN", "RESULTADOS", "ANEXOS"):
             continue
+        if h == "INTRODUCCIÓN" and conforme:
+            paras.extend(
+                _heading(titulo, 1)
+                for titulo in ("INDICE DE CONTENIDOS", "INDICE DE TABLAS", "INDICE DE FIGURAS")
+            )
         # Título 2/3 si es sub-sección del cuerpo (indentado en el esquema).
         nivel = 3 if h.startswith(("    ", "1.5 ")) else 2 if h.startswith("  ") else 1
         if h in ("DEDICATORIA", "AGRADECIMIENTO"):
@@ -279,12 +284,6 @@ def _document_xml(conforme: bool, estructura: bool, detectable: bool = False) ->
             paras.append(
                 _cuerpo_para("Los resultados muestran una mejora significativa.", conforme)
             )
-
-    # Índices subdivisiones (solo en el documento conforme)
-    if conforme:
-        paras.append(_heading("INDICE DE CONTENIDOS", 1))
-        paras.append(_heading("INDICE DE TABLAS", 1))
-        paras.append(_heading("INDICE DE FIGURAS", 1))
 
     # ── Marcador de sección (fin de preliminares) ───────────
     paras.append(_sect_marker(conforme))
