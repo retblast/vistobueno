@@ -249,14 +249,38 @@ def _rango_cuerpo(doc) -> tuple[list, int, int]:
     return paras, start, end
 
 
+def parrafos_indice_word(bloque) -> list:
+    """Párrafos de un control de tabla de contenidos de Word."""
+    if bloque.tag != W + "sdt":
+        return []
+    galeria = bloque.find(f"{W}sdtPr/{W}docPartObj/{W}docPartGallery")
+    contenido = bloque.find(W + "sdtContent")
+    if galeria is None or galeria.get(W + "val") != "Table of Contents" or contenido is None:
+        return []
+    return contenido.findall(W + "p")
+
+
 def _titulos_preliminares(doc) -> set:
-    """Encabezados de nivel superior anteriores al cuerpo."""
+    """Encabezados anteriores al cuerpo, incluso en el índice automático."""
     paras, inicio, fin = _rango_cuerpo(doc)
+    limite = inicio - 1 if inicio else fin
+    cuerpo = doc.find(W + "body")
+    if cuerpo is None:
+        return set()
+    corte = paras[limite] if limite < len(paras) else None
     titulos = set()
-    for p in paras[: inicio - 1 if inicio else fin]:
-        estilo = p.find(f"{W}pPr/{W}pStyle")
-        if estilo is not None and es_heading(estilo.get(W + "val")):
-            titulos.add(p)
+    for bloque in cuerpo:
+        if bloque is corte:
+            break
+        candidatos = [bloque] if bloque.tag == W + "p" else parrafos_indice_word(bloque)
+        for p in candidatos:
+            estilo = p.find(f"{W}pPr/{W}pStyle")
+            style_id = estilo.get(W + "val", "") if estilo is not None else ""
+            if es_heading(style_id) or (
+                bloque.tag == W + "sdt"
+                and style_id.casefold() in {"tocheading", "ttulotdc", "titulotdc"}
+            ):
+                titulos.add(p)
     return titulos
 
 
@@ -365,6 +389,28 @@ def _es_estilo_caption(style_id: str | None, resolutor: ResolvedorFormato) -> bo
     return False
 
 
+_REX_NOTA_APA = re.compile(r"^(NOTA|FUENTE)\.")
+
+
+def _es_nota_de_tabla_o_figura(p, texto: str, resolutor: ResolvedorFormato) -> bool:
+    """Reconoce leyendas APA después de una tabla, figura o título de figura."""
+    if not _REX_NOTA_APA.match(texto):
+        return False
+    anterior = p.getprevious()
+    while anterior is not None and anterior.tag == W + "p":
+        if next(anterior.iter(W + "drawing"), None) is not None:
+            return True
+        estilo = anterior.find(f"{W}pPr/{W}pStyle")
+        style_id = estilo.get(W + "val") if estilo is not None else None
+        if _es_estilo_caption(style_id, resolutor):
+            return True
+        texto_anterior = _texto_normalizado(anterior)
+        if texto_anterior and not _REX_NOTA_APA.match(texto_anterior):
+            return False
+        anterior = anterior.getprevious()
+    return anterior is not None and anterior.tag == W + "tbl"
+
+
 def _manuscrito_prosa(doc, styles=None) -> set:
     """Párrafos de prosa de TODO el manuscrito (RN-15).
 
@@ -393,7 +439,7 @@ def _manuscrito_prosa(doc, styles=None) -> set:
         if es_heading(style_id):
             continue
         texto = _texto_normalizado(p)
-        if not texto or re.match(r"^(NOTA|FUENTE)[.\s]", texto):
+        if not texto or _es_nota_de_tabla_o_figura(p, texto, resolutor):
             continue
         if _es_estilo_generado(style_id, resolutor) or _es_estilo_caption(style_id, resolutor):
             continue

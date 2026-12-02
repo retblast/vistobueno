@@ -92,6 +92,18 @@ def _esperado_con_crudo(
     return legible
 
 
+def _tolerancia(valor: object, unidad: str, factor: float) -> str:
+    """Tolerancia legible: centímetros, o twips si el redondeo la oculta.
+
+    Una tolerancia de 1 twip se imprimiría como «0.00 cm» y parecería una
+    comparación exacta. En ese caso se muestra la unidad cruda.
+    """
+    legible = _valor(valor, unidad, factor)
+    if unidad == "cm" and legible == "0.00 cm":
+        return f"{valor} twip" if str(valor) in {"1", "1.0"} else f"{valor} twips"
+    return legible
+
+
 def _elemento_del_xpath(xpath: str) -> str:
     """Nombre local del elemento al que pertenece el atributo leído.
 
@@ -223,7 +235,7 @@ def detalle_xml_atributo(
             ]
             detalle += f": {_incidencias(items)}"
     if tolerancia is not None:
-        detalle += f"; tolerancia ±{_valor(tolerancia, unidad, factor)}"
+        detalle += f"; tolerancia ±{_tolerancia(tolerancia, unidad, factor)}"
     detalle += f"; esperado={_esperado_con_crudo(esperado, incumplimientos, unidad, factor)}"
     return detalle
 

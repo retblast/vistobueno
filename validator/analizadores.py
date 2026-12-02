@@ -45,6 +45,7 @@ from .extractor import (
     ExtractedDocx,
     W,
     es_estilo_entrada_indice,
+    parrafos_indice_word,
     text_of,
 )
 from .tokenizer import PARRAFO, TITULO, es_heading, seccion, solo, tokenizar
@@ -1167,12 +1168,8 @@ def _texto_con_tabs(nodo) -> str:
 
 def _entradas_campo_indice(bloque) -> list:
     """Entradas de un índice automático dentro de un control de Word."""
-    galeria = bloque.find(f"{W}sdtPr/{W}docPartObj/{W}docPartGallery")
-    contenido = bloque.find(W + "sdtContent")
-    if galeria is None or galeria.get(W + "val") != "Table of Contents" or contenido is None:
-        return []
     entradas = []
-    for p in contenido.findall(W + "p"):
+    for p in parrafos_indice_word(bloque):
         estilo = p.find(f"{W}pPr/{W}pStyle")
         if estilo is not None and es_estilo_entrada_indice(estilo.get(W + "val")):
             entradas.append(p)
@@ -1186,8 +1183,8 @@ def _entradas_indice(extracted: ExtractedDocx, regex_indice: str = REFERENCIA_IN
     `regex_indice` (solo estilos de encabezado), hasta el siguiente título
     de cualquier nivel. Se acumulan TODAS las regiones que matcheen (la
     plantilla usa un único "Índice"; el factory "ÍNDICE" + "INDICE DE
-    CONTENIDOS"). En estas regiones también se leen las entradas del índice
-    automático de Word. Cada entrada conserva su nodo `w:p`.
+    CONTENIDOS"). El control de Word también identifica un índice automático
+    sin un encabezado externo. Cada entrada conserva su nodo `w:p`.
     """
     body = extracted.document.find(W + "body")
     if body is None:
@@ -1202,9 +1199,7 @@ def _entradas_indice(extracted: ExtractedDocx, regex_indice: str = REFERENCIA_IN
                 texto = _texto_con_tabs(bloque).strip()
                 en_region = bool(rx.search(_sin_acentos(texto)))
                 continue
-        if not en_region:
-            continue
-        if bloque.tag == W + "p":
+        if bloque.tag == W + "p" and en_region:
             parrafos = [bloque]
         elif bloque.tag == W + "sdt":
             parrafos = _entradas_campo_indice(bloque)

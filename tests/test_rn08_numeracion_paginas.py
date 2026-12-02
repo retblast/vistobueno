@@ -57,9 +57,11 @@ def test_secuencia_valida_pasa(docx_base):
 
 
 @pytest.mark.parametrize(("pagina", "cumple"), [("8", True), ("0", False)])
-def test_indice_automatico_de_word(pagina, cumple):
+@pytest.mark.parametrize("titulo_interno", [None, "Índice de contenidos"])
+def test_indice_automatico_de_word(pagina, cumple, titulo_interno):
     cfg = configuracion_base()
     cfg["tdc_campo_word"] = True
+    cfg["tdc_titulo_interno"] = titulo_interno
     cfg["tdc_entradas"] = [
         (1, "ABSTRACT\tvii"),
         (1, f"I. INTRODUCCIÓN\t{pagina}"),
@@ -67,6 +69,9 @@ def test_indice_automatico_de_word(pagina, cumple):
     path = Path(compilar_docx(cfg))
     try:
         res = _resultado(str(path), "numeracion_secuencia_paginas")
+        if titulo_interno:
+            subdivisiones = _resultado(str(path), "indice_subdivisiones")
+            assert subdivisiones is not None and subdivisiones["passed"]
     finally:
         path.unlink()
     assert res is not None and res["passed"] is cumple

@@ -519,11 +519,13 @@ reglas:
 # positivos (handover issue #2). La política queda resuelta: se acepta la
 # rotación estándar de Word; no se exige uniformidad fuera del cuerpo.
 #
-# RN-04 (2026-11-26): la comparación sigue siendo EXACTA (1418 twips). El
-# detalle añade los twips crudos cuando dos valores distintos redondean al
-# mismo centímetro (1417 y 1418 → 2.50 cm), para no decir «2.50 cm
-# encontrado; 2.50 cm esperado» en una regla en rojo. La tolerancia de 1
-# twip queda pendiente de decisión de biblioteca.
+# RN-04 (2026-12-01): la comparación usa el valor exacto en twips con una
+# tolerancia de 1 twip. 2.5 cm son 1417.32 twips y 3.0 cm son 1700.79;
+# Word guarda el entero más próximo (1418 y 1701) o el truncado (1417 y
+# 1700). La tolerancia acepta esa cuantización y rechaza desvíos visibles.
+# El detalle muestra los twips crudos cuando dos valores distintos
+# redondean al mismo centímetro, para no decir «2.50 cm encontrado; 2.50 cm
+# esperado» en una regla en rojo.
 - id: margen_superior
   tipo: atributo_xml
   descripcion: Margen superior del documento
@@ -538,7 +540,8 @@ reglas:
     xpath: (//w:sectPr)/w:pgMar
     atributo: '@w:top'
     comparacion: all_eq
-    esperado: '1418'
+    esperado: '1417.32'
+    tolerancia: 1
 - id: margen_inferior
   tipo: atributo_xml
   descripcion: Margen inferior del documento
@@ -553,7 +556,8 @@ reglas:
     xpath: (//w:sectPr)/w:pgMar
     atributo: '@w:bottom'
     comparacion: all_eq
-    esperado: '1418'
+    esperado: '1417.32'
+    tolerancia: 1
 - id: margen_derecho
   tipo: atributo_xml
   descripcion: Margen derecho del documento
@@ -568,7 +572,8 @@ reglas:
     xpath: (//w:sectPr)/w:pgMar
     atributo: '@w:right'
     comparacion: all_eq
-    esperado: '1418'
+    esperado: '1417.32'
+    tolerancia: 1
 - id: margen_izquierdo
   tipo: atributo_xml
   descripcion: Margen izquierdo del documento
@@ -583,7 +588,8 @@ reglas:
     xpath: (//w:sectPr)/w:pgMar
     atributo: '@w:left'
     comparacion: all_eq
-    esperado: '1701'
+    esperado: '1700.79'
+    tolerancia: 1
 - id: sangria_parrafo
   tipo: atributo_xml
   descripcion: La primera línea de cada párrafo debe tener sangría de 1.27 cm
@@ -1414,7 +1420,7 @@ reglas:
   presencia_xml:
   - parte: document
     contexto: titulos_preliminares
-    xpath: //w:body/w:p[normalize-space(translate(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'), 'áéíóúüñ', 'aeiouun')) = 'indice de contenidos' or normalize-space(translate(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'), 'áéíóúüñ', 'aeiouun')) = 'indice']
+    xpath: //w:body//w:p[normalize-space(translate(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'), 'áéíóúüñ', 'aeiouun')) = 'indice de contenidos' or normalize-space(translate(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÑÜ', 'abcdefghijklmnopqrstuvwxyzáéíóúñü'), 'áéíóúüñ', 'aeiouun')) = 'indice']
     comparacion: exists
   - parte: document
     contexto: titulos_preliminares

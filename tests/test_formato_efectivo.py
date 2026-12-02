@@ -28,6 +28,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from docx import Document
 from docx_factory import compilar_docx, configuracion_base
 from lxml import etree
 
@@ -113,6 +114,30 @@ def test_hipervinculo_con_formato_correcto_cumple():
     regla = _validar(cfg, "fuente_principal")
     assert regla is not None
     assert regla.passed, regla.found
+
+
+@pytest.mark.parametrize(
+    "texto",
+    ["Nota metodológica sobre el diseño.", "Fuente bibliográfica.", "Nota. Texto independiente."],
+)
+def test_fuente_principal_evalua_prosa_con_nota_o_fuente(texto):
+    cfg = configuracion_base()
+    cfg["cuerpo_parrafos_extra"] = [
+        {"texto": texto, "rpr": '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>'}
+    ]
+    regla = _validar(cfg, "fuente_principal")
+    assert regla is not None and not regla.passed
+
+
+def test_fuente_principal_excluye_nota_asociada_a_una_tabla(tmp_path):
+    doc = Document()
+    doc.add_paragraph().add_run("Texto del manuscrito.").font.name = "Times New Roman"
+    doc.add_table(rows=1, cols=1)
+    doc.add_paragraph().add_run("Nota. Datos de la tabla.").font.name = "Arial"
+    path = tmp_path / "nota_tabla.docx"
+    doc.save(path)
+    regla = _regla(str(path), "fuente_principal")
+    assert regla is not None and regla.passed
 
 
 @pytest.mark.parametrize(

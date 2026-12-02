@@ -95,7 +95,7 @@ Las 32 reglas con mecanismo verificable fueron evaluadas end-to-end contra las 5
 - **Anexos obligatorios por tipo de trabajo** (matriz de consistencia, consentimiento informado, declaración jurada, etc.): depende de la misma decisión de tipo de investigación que el punto anterior. Fuera del MVP por ahora.
 - **Validación de texto de carátula dependiente del programa** (ej. "AUTORA" vs "AUTOR(A)", línea de "Mención" solo en Tecnología Educativa): detectado en la comparación de plantillas pero sin regla formal aún — necesitaría una tabla programa → texto esperado, no una regla genérica.
 - **Sangría de primera línea (1.27 cm)**: el manual la exige; las plantillas usan 708/709 twips (~1.25 cm), no 720. Desde 2026-10-12 la regla admite una `tolerancia: 12` twips (acepta 1.25 cm). Ver decisión de severidad abajo.
-- **Márgenes en twips**: la comparación con 1418 twips (2.50 cm) sigue siendo exacta. Si un valor como 1417 redondea al mismo «2.50 cm», el reporte muestra ambos valores en twips para que el error no parezca una contradicción. Aceptar 1417 con `tolerancia: 1` queda pendiente de decisión de biblioteca.
+- **Márgenes en twips**: 2.5 cm son 1417.32 twips y 3.0 cm son 1700.79. Word guarda el entero próximo (1418 y 1701) o el truncado (1417 y 1700). La regla compara contra el valor exacto con `tolerancia: 1` twip: acepta esos enteros y rechaza un valor fuera de la cuantización. Si dos valores distintos redondean al mismo «2.50 cm», el reporte muestra ambos en twips para que el error no parezca una contradicción.
 
 ### Decisión tomada (2026-09-01): 3 reglas bajadas de `error` a `warning`
 
@@ -188,11 +188,11 @@ reglas_dsl_ejemplo.yaml    # Ejemplo de reglas DSL
 
 ### Cómo correrlo
 
-En Windows 10/11, el camino soportado es **WSL2 + Nix**. La guía completa
-—incluido el camino nativo sin Nix para levantar la API— está en
-[`docs/INSTALACION.md`](docs/INSTALACION.md). El acceso directo opcional
-para abrir la SPA desde el escritorio se crea con
-`tools/launcher/crear_acceso_directo.ps1` (ver §3.7 de la guía).
+En Windows 11, instala Ubuntu en WSL2 y sigue la
+[guía para la biblioteca](docs/INSTALACION.md#3-windows-11-con-ubuntu-en-wsl2).
+La guía explica cómo crear el acceso directo, copiar el Modelo B que ya
+tiene el operador y guardar la firma. También incluye un camino nativo
+para comprobaciones técnicas.
 
 ```bash
 nix develop   # entorno con todas las dependencias
@@ -349,15 +349,16 @@ El flujo completo es:
 
 ### Requisitos
 
-- Plantillas oficiales en `recursos/` (no versionadas): la del Modelo B
-  de la constancia (`TESIS DIGITAL MODELO B-2026.docx`) y las de tesis
-  para las pruebas.
+- Usa la copia oficial del Modelo B que ya tiene el operador. Colócala en
+  `recursos/TESIS DIGITAL MODELO B-2026.docx`. Esta carpeta queda fuera de Git.
+  Las plantillas de tesis se usan en pruebas técnicas.
 - **Un solo worker**: el buzón de ficha vive en la memoria del proceso.
   Con varios workers, la ficha se publica en uno y se lee en otro → `404`
   silencioso. `uvicorn` sin `--workers` ya cumple (el default es 1).
 - Variables de entorno:
-  - `VISTOBUENO_FIRMA` — nombre del responsable (columna FIRMA del
-    registro y la constancia). Obligatoria para el papeleo.
+  - `VISTOBUENO_FIRMA` — nombre del responsable para la columna **FIRMA**
+    del registro. La API lo exige para generar el registro y la constancia.
+    El lanzador puede leerlo desde `recursos/firma.txt` (ver [§3.5](docs/INSTALACION.md#35-preparar-la-constancia-y-el-registro)).
   - `VISTOBUENO_PLANTILLA_CONSTANCIA` — opcional, si la plantilla vive
     fuera de `recursos/`.
   - `VISTOBUENO_RATE_LIMIT_MAX` / `VISTOBUENO_RATE_LIMIT_VENTANA_SEG` —

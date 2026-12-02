@@ -828,8 +828,10 @@ de tabla y figura (estilo `Caption`) y leyendas (`---: ...`). Se usa en
 
 `contexto: manuscrito` selecciona la prosa de la carátula, los preliminares,
 el cuerpo, las referencias y los anexos. Incluye listas. Excluye tablas,
-títulos de sección, pies de tabla, títulos de tabla o figura y entradas
-generadas del índice. `fuente_principal` usa este contexto.
+títulos de sección, leyendas de tabla o figura y entradas generadas del
+índice. Una nota APA se excluye si empieza con «Nota.» o «Fuente.» y está
+asociada a una tabla, figura o leyenda anterior. `fuente_principal` usa
+este contexto.
 
 ---
 

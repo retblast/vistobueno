@@ -586,6 +586,7 @@ def _document_xml(cfg: dict) -> str:
 
     # Preliminares (resumen con su contenido, luego referencias y anexos)
     indices_separados = cfg.get("indices_paginas_separadas", False)
+    titulo_indice_interno = cfg.get("tdc_titulo_interno") if cfg.get("tdc_campo_word") else None
     for h in cfg["headings"]:
         if indices_separados and h in (
             "INDICE DE CONTENIDOS",
@@ -593,7 +594,8 @@ def _document_xml(cfg: dict) -> str:
             "INDICE DE FIGURAS",
         ):
             paras.append(_page_break_para())
-        paras.append(_heading(h))
+        if not titulo_indice_interno or h not in ("ÍNDICE", "INDICE DE CONTENIDOS"):
+            paras.append(_heading(h))
         if h == "INTRODUCCIÓN":
             # Párrafos de prosa del cuerpo: viven entre Introducción y
             # Referencias (el extractor define el cuerpo por ese rango
@@ -624,7 +626,7 @@ def _document_xml(cfg: dict) -> str:
                     '<w:docPartGallery w:val="Table of Contents"/>'
                     "</w:docPartObj></w:sdtPr><w:sdtContent>"
                     '<w:p><w:pPr><w:pStyle w:val="TtuloTDC"/></w:pPr>'
-                    "<w:r><w:t>Tabla de contenido</w:t></w:r></w:p>"
+                    f"<w:r><w:t>{titulo_indice_interno or 'Tabla de contenido'}</w:t></w:r></w:p>"
                     f"{''.join(entradas)}</w:sdtContent></w:sdt>"
                 )
             else:
