@@ -370,6 +370,13 @@ class Buzon:
                 raise ConfirmacionInvalida(
                     "Falta el momento del clic en Depositar; no se inventa una hora."
                 )
+            if self._deposito is not None and revision != self._deposito["revision_confirmada"]:
+                if handle != self._deposito["handle"]:
+                    raise HandleNoCoincide("La confirmación apunta a otro ítem archivado.")
+                if timestamp.strip() != self._deposito["timestamp"]:
+                    raise ConfirmacionInvalida(
+                        "La confirmación debe conservar la hora del depósito."
+                    )
 
             assert self._ficha is not None
             titulo_canonico = _titulo_de_ficha(self._ficha)
@@ -441,6 +448,7 @@ class Buzon:
         revision_esperada: int,
         handle: str,
         motivo: str,
+        tramite_id: str | None = None,
     ) -> EstadoTramite:
         """Reemplaza la ficha canónica con una corrección revisada.
 
@@ -460,6 +468,8 @@ class Buzon:
                     "No hay un trámite retenido: expiró o no se publicó la ficha."
                 )
             assert self._tramite_id is not None
+            if tramite_id is not None and tramite_id != self._tramite_id:
+                raise RevisionNoCoincide("La corrección pertenece a otro trámite.")
             if revision_esperada != self._revision:
                 raise RevisionNoCoincide(
                     "La revisión esperada no es la vigente: otra corrección cambió "

@@ -313,13 +313,15 @@ El flujo completo es:
    forma equivocada (por ejemplo, el asesor vacío o la línea de ciudad en
    vez del año) para que el operador las teclee.
 2. En la pantalla de ficha el operador corrige los valores y completa los
-   campos manuales (matrícula, DNI, ORCID).
+   campos manuales (matrícula y DNI). Comprueba el ORCID del asesor y lo
+   escribe si hace falta.
 3. "Preparar depósito" publica la ficha en el **buzón** (una ranura en
    memoria, "última gana"). El trámite tiene dos ventanas: 1 hora para el
    **autorrelleno** (`VISTOBUENO_TTL_AUTORRELLENO_SEG`) y 24 horas de
    **retención** del trámite completo (`VISTOBUENO_TTL_TRAMITE_SEG`).
-   Vencer el autorrelleno no borra la ficha: el trámite sigue en
-   `GET /tramite`.
+   Antes de publicar, VistoBueno verifica que la firma y el Modelo B estén
+   listos. Durante la retención del trámite, puede volver a abrir la ficha
+   del mismo DOCX en la misma pestaña para continuar.
 4. En la pestaña de DSpace, el botón del userscript rellena el formulario
    oficial con los metadatos de la ficha. El resumen y las palabras clave
    en español y en inglés van en filas repetidas, cada una con su selector

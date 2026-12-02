@@ -59,35 +59,62 @@ const REPORTE_VERDE = {
 function instalarApi({
   deposito = null,
   tramites = ['tramite-1'],
-  venceEn = new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  venceEn = new Date(Date.now() - 60_000).toISOString(),
+  firmaLista = true,
 } = {}) {
   const llamadas = []
   let publicaciones = 0
+  let fichaPublicada = null
+  let revision = 0
+  let vigente = true
+  const retenidoHasta = new Date(Date.now() + 60 * 60 * 1000).toISOString()
   const responder = async (res) => res
   globalThis.fetch = vi.fn(async (url, opciones = {}) => {
     llamadas.push({ url, opciones })
     const ruta = String(url)
 
+    if (ruta === '/configuracion') {
+      return { ok: true, json: async () => ({ firma_lista: firmaLista, modelo_listo: true }) }
+    }
+    if (ruta.endsWith('/reconciliar')) {
+      fichaPublicada = JSON.parse(opciones.body).ficha
+      revision += 1
+      vigente = false
+      return { ok: true }
+    }
     if (ruta.includes('/ficha-pendiente')) {
       const indice = Math.min(publicaciones, tramites.length - 1)
       const tramiteId = tramites[indice]
       publicaciones += 1
+      fichaPublicada = JSON.parse(opciones.body)
       return {
         ok: true,
         status: 201,
-        json: async () => ({ tramite_id: tramiteId, vence_en: venceEn }),
+        json: async () => ({
+          tramite_id: tramiteId, vence_en: venceEn, retenido_hasta: retenidoHasta,
+        }),
         headers: new Headers(),
       }
     }
-    if (ruta.includes('/deposito')) {
+    if (ruta === '/deposito' || ruta === '/tramite') {
       const indice = Math.max(0, publicaciones - 1)
       const tramiteId = tramites[Math.min(indice, tramites.length - 1)]
       const respuesta = typeof deposito === 'function' ? deposito({ indice, tramiteId }) : deposito
+      if (ruta === '/tramite' && fichaPublicada) {
+        return {
+          ok: true,
+          json: async () => ({
+            tramite_id: tramiteId, ficha: fichaPublicada, retenido_hasta: retenidoHasta,
+            deposito: respuesta, confirmacion_vigente: vigente, revision,
+          }),
+        }
+      }
       if (!respuesta) {
         return { ok: false, status: 404, json: async () => null, headers: new Headers() }
       }
       const cuerpo = {
         tramite_id: tramiteId,
+        confirmacion_vigente: vigente,
         ...respuesta,
       }
       return {
@@ -143,6 +170,7 @@ function completarDatosOperador(container) {
 describe('FichaDeposito — flujo de la Actividad 15', () => {
   beforeEach(() => {
     window.localStorage.clear()
+    window.sessionStorage.clear()
     // jsdom no implementa la descarga de archivos ni createObjectURL.
     globalThis.URL.createObjectURL = vi.fn(() => 'blob:mock')
     globalThis.URL.revokeObjectURL = vi.fn()
@@ -292,7 +320,7 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
     expect(screen.queryByRole('button', { name: /Aceptar depósito/i })).toBeNull()
   })
 
-  it('un trámite nuevo borra el handle y el papeleo anterior', async () => {
+  it('recupera el trámite confirmado del mismo archivo sin publicar otro', async () => {
     const llamadas = instalarApi({
       tramites: ['tramite-1', 'tramite-2'],
       deposito: {
@@ -302,7 +330,8 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
         timestamp: TIMESTAMP,
       },
     })
-    const { container } = render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={() => {}} />)
+    const props = { data: REPORTE_VERDE, apiUrl: '', hashArchivo: 'archivo-1', onBack: () => {} }
+    const { container, unmount } = render(<FichaDeposito {...props} />)
 
     completarDatosOperador(container)
     await waitFor(() =>
@@ -316,13 +345,46 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
     await waitFor(() => expect(screen.getByText(/Papeleo/i)).toBeTruthy())
     expect(screen.getByText(HANDLE)).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: /Preparar depósito/i }))
-    await waitFor(() =>
-      expect(llamadas.filter((c) => c.url.includes('/ficha-pendiente')).length).toBe(2)
-    )
+    expect(screen.getByRole('button', { name: /Preparar depósito/i })).toBeDisabled()
+    expect(campoPorAutor(container, 'matricula')).toBeDisabled()
+    unmount()
+    const recuperada = render(<FichaDeposito {...props} />)
+    await screen.findByRole('button', { name: /Aceptar depósito/i })
     expect(screen.queryByText(/Papeleo/i)).toBeNull()
-    expect(screen.queryByText(HANDLE)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Aceptar depósito/i }))
+    await screen.findByRole('heading', { name: 'Papeleo' })
+    expect(campoPorAutor(recuperada.container, 'matricula')).toHaveValue('20261234')
+    expect(llamadas.filter((c) => c.url === '/ficha-pendiente')).toHaveLength(1)
+  })
+
+  it('impide publicar cuando falte la firma', async () => {
+    const llamadas = instalarApi({ firmaLista: false })
+    const { container } = render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={() => {}} />)
+    completarDatosOperador(container)
+    fireEvent.click(screen.getByRole('button', { name: /Preparar depósito/i }))
+    await screen.findByText(/complete la firma y el Modelo B/i)
+    expect(llamadas.some(({ url }) => url === '/ficha-pendiente')).toBe(false)
+  })
+
+  it('reconcilia una corrección sobre la revisión aceptada y espera reconfirmación', async () => {
+    const llamadas = instalarApi({
+      deposito: { handle: HANDLE, titulo: 'Estrategias ludicas para la motricidad', timestamp: TIMESTAMP },
+    })
+    const { container } = render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={() => {}} />)
+    completarDatosOperador(container)
+    fireEvent.click(screen.getByRole('button', { name: /Preparar depósito/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /Aceptar depósito/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Corregir ficha confirmada' }))
+    fireEvent.change(campoPorAutor(container, 'matricula'), { target: { value: '20261235' } })
+    fireEvent.change(screen.getByLabelText('Motivo de la corrección'), { target: { value: 'Error de transcripción' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar corrección' }))
+    await screen.findByText(/Corrección guardada/i)
+    const llamada = llamadas.find(({ url }) => url.endsWith('/reconciliar'))
+    const cuerpo = JSON.parse(llamada.opciones.body)
+    expect(cuerpo).toMatchObject({ tramite_id: 'tramite-1', revision_esperada: 0, handle: HANDLE })
+    expect(cuerpo.ficha.manuales.find(({ campo }) => campo === 'matricula').valor).toEqual(['20261235'])
     expect(screen.queryByRole('button', { name: /Aceptar depósito/i })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Papeleo' })).toBeNull()
   })
 
   it('descarga la constancia del autor y la fila del registro', async () => {

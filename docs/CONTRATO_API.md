@@ -647,6 +647,15 @@ borra nada**: la ficha canónica, la identidad del trámite, la evidencia
 de depósito y la confirmación siguen disponibles en `GET /tramite` hasta
 que vence la retención. Solo se corta la ventana de relleno.
 
+La SPA usa `retenido_hasta` durante la espera del depósito. `vence_en`
+conserva el mismo valor que `autofill_hasta` por compatibilidad.
+Al recuperar un trámite, la SPA comprueba su identificador antes de usar
+la ficha de `GET /tramite`. Una conciliación de otro trámite devuelve 409
+aunque coincida el número de revisión.
+Al reconfirmar una revisión corregida, el userscript relee el ítem y la hora
+original del depósito retenido. El servidor rechaza una reconfirmación de
+otro handle o con una hora distinta.
+
 ### Confirmación explícita del depósito
 
 `POST /deposito` es un contrato de escritura **quebrado** respecto de

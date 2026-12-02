@@ -184,6 +184,7 @@ export const interpretarSondeo = (status, cuerpo, tramite = {}) => {
         mensaje: 'El depósito pertenece a otro trámite y se ignoró.',
       }
     }
+    if (cuerpo?.confirmacion_vigente === false) return { estado: 'esperando' }
     if (!cuerpo?.handle || !timestampEsValido(cuerpo?.timestamp)) {
       return {
         estado: 'invalido',
@@ -315,10 +316,40 @@ export const publicarFicha = async (apiUrl, ficha, token = '') => {
   } catch {
     cuerpo = null
   }
-  if (!cuerpo?.tramite_id || !cuerpo?.vence_en) {
+  if (!cuerpo?.tramite_id || !cuerpo?.retenido_hasta) {
     throw new Error('El servidor no devolvió la identidad del trámite; publica la ficha de nuevo.')
   }
   return cuerpo
+}
+
+export const verificarPapeleo = async (apiUrl) => {
+  const res = await fetch(`${apiUrl}/configuracion`, {
+    headers: { 'X-VistoBueno-Configuracion': '1' },
+  })
+  if (!res.ok) throw new Error('No se pudo verificar el papeleo. Revise la configuración de VistoBueno.')
+  const estado = await res.json()
+  if (!estado.firma_lista || !estado.modelo_listo) {
+    throw new Error('Abra Configuración y complete la firma y el Modelo B antes de preparar el depósito.')
+  }
+}
+
+export const leerTramite = async (apiUrl, token, tramiteId) => {
+  const res = await fetch(`${apiUrl}/tramite`, { headers: cabecerasBuzon(token) })
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error('No se pudo recuperar el trámite. Vuelva al reporte e inténtelo de nuevo.')
+  const tramite = await res.json()
+  return tramite?.tramite_id === tramiteId ? tramite : null
+}
+
+export const conciliarFicha = async (apiUrl, token, correccion) => {
+  const res = await fetch(`${apiUrl}/ficha-pendiente/reconciliar`, {
+    method: 'POST',
+    headers: cabecerasBuzon(token, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(correccion),
+  })
+  if (!res.ok) {
+    throw new Error(await detalleDe(res) ?? 'No se pudo conciliar la ficha.')
+  }
 }
 
 // Sondeo del buzón (GET /deposito): 404 = aún no hay depósito.

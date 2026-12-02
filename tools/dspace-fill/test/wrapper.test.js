@@ -328,6 +328,35 @@ test("una revisión cambiada invalida el panel: hay que volver a preparar", asyn
 	assert.strictEqual(posteos(peticiones, "/deposito").length, 0);
 });
 
+test("un ítem confirmado conserva la hora original al reconfirmar la revisión corregida", async () => {
+	const { ventana, peticiones } = montarItem({
+		respuestas: {
+			"GET /tramite": {
+				status: 200,
+				body: tramiteVigente({
+					revision: 1,
+					deposito: {
+						tramite_id: "tramite-1",
+						handle: HANDLE,
+						timestamp: "2026-11-16T10:00:00",
+						revision_confirmada: 0,
+					},
+				}),
+			},
+			"POST /deposito": { status: 204, body: "" },
+		},
+	});
+	await dormir(400);
+	const boton = ventana.document.getElementById("vb-confirmar");
+	assert.ok(boton && !boton.disabled);
+	boton.click();
+	await dormir(200);
+	const [confirmacion] = posteos(peticiones, "/deposito");
+	assert.strictEqual(confirmacion.cuerpo.handle, HANDLE);
+	assert.strictEqual(confirmacion.cuerpo.revision_esperada, 1);
+	assert.strictEqual(confirmacion.cuerpo.timestamp, "2026-11-16T10:00:00");
+});
+
 test("el estado del protocolo 1 se descarta: no se migra", async () => {
 	const { ventana, peticiones } = montarItem({
 		envio: { tramite_id: "tramite-1", titulo: TITULO_FICHA, timestamp: "2026-11-16T10:00:00" },

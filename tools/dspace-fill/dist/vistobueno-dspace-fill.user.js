@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VistoBueno — rellenador del formulario de depósito UNT
 // @namespace    vistobueno
-// @version      1.3.0
+// @version      1.3.1
 // @description  Pre-llena el formulario oficial de depósito de DSpace (repositorio UNT) con la ficha de VistoBueno, registra el momento del clic en Depositar y pide al operador que confirme el ítem archivado. Protocolo 2: el archivo solo se registra con atestación explícita. Ver docs/CONTRATO_API.md.
 // @match        https://repositorio.unitru.edu.pe/*
 // @run-at       document-idle
@@ -1826,6 +1826,14 @@ if (typeof module !== "undefined" && module.exports) {
 	}
 
 	function _pintarPanel(candidato, tramite, envio) {
+		const deposito = tramite.deposito;
+		if (deposito && deposito.tramite_id === tramite.tramite_id) {
+			// Una corrección conserva el ítem archivado y la hora original.
+			// El operador vuelve a confirmar la revisión que está viendo.
+			envio = deposito.handle === candidato.handle
+				? { tramite_id: tramite.tramite_id, revision: tramite.revision, timestamp: deposito.timestamp }
+				: null;
+		}
 		const revision = envio && envio.tramite_id === tramite.tramite_id ? envio.revision : null;
 		const evaluacion = _avisosDePanel(candidato, tramite, envio);
 		VBPanel.montar(doc, {

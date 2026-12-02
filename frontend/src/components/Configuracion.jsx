@@ -83,7 +83,7 @@ function valoresIniciales(datos) {
   }))
 }
 
-export default function Configuracion({ onBack }) {
+export default function Configuracion({ onBack, destinoVolver = 'la carga' }) {
   const archivoModelo = useRef(null)
   const salida = useRef(null)
   const [estado, setEstado] = useState(null)
@@ -212,7 +212,7 @@ export default function Configuracion({ onBack }) {
 
   return (
     <main className="card configuracion">
-      <button className="btn-vista" type="button" onClick={volver} disabled={ocupado}>Volver a la carga</button>
+      <button className="btn-vista" type="button" onClick={volver} disabled={ocupado}>Volver a {destinoVolver}</button>
       <h2>Configuración de VistoBueno</h2>
       {error && <p role="alert">{error}</p>}
       <p role="status">{mensaje || (!estado && !error ? 'Cargando configuración…' : '')}</p>
@@ -238,7 +238,7 @@ export default function Configuracion({ onBack }) {
       )}
       {confirmarSalida && hayCambios && (
         <section aria-label="Cambios sin guardar" ref={salida} tabIndex={-1}>
-          <p>¿Desea guardar los cambios antes de volver a la carga?</p>
+          <p>¿Desea guardar los cambios antes de volver a {destinoVolver}?</p>
           <div className="config-acciones">
             <button className="btn-vista on" type="submit" form="form-configuracion" value="volver" disabled={ocupado}>
               Guardar y volver

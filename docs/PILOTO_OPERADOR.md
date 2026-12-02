@@ -118,17 +118,19 @@ y un objeto `ficha_deposito` **no nulo**.
 
 ### Paso 3 — Revisar los valores extraídos
 
-La pantalla de ficha muestra título, autores, asesor, resumen, palabras
-clave, año, escuela y jurado. El operador compara cada campo con
-el documento original.
+Compare el título, los autores, el asesor, el año y la escuela con el
+documento original. Revise el resumen y las palabras clave en español e
+inglés, y el índice. Si la ficha muestra un ORCID, compruebe que pertenece
+al asesor.
 
 **Esperado:** los valores coinciden con el documento. Los campos que
 lleguen con `detectado: false` se teclean a mano (§7).
 
 ### Paso 4 — Completar los campos manuales
 
-Matrícula, DNI del autor, DNI del asesor y ORCID. Son datos que no salen
-del `.docx`.
+Escriba la matrícula y el DNI de cada autor. Complete el DNI del asesor
+y el jurado según corresponda. Si falta el ORCID del asesor y lo conoce,
+escríbalo en su campo de la ficha.
 
 **Esperado:** la matrícula y el DNI se alinean **por posición** con la
 lista de autores. En una tesis de dos autores se escriben dos valores de
@@ -137,6 +139,8 @@ cada uno, en el mismo orden.
 ### Paso 5 — Corregir los valores y preparar el depósito
 
 Se corrige lo que haga falta y se pulsa **«Preparar depósito»**.
+Si VistoBueno indica que falta la firma o el Modelo B, abra
+**Configuración**, complete los ajustes y vuelva a la ficha.
 
 **Esperado:** la pantalla entra en el panel de espera y la API responde
 **`201`** `POST /ficha-pendiente` con `{tramite_id, revision,
@@ -163,7 +167,8 @@ rellena el formulario oficial.
 
 **Esperado:** el toast del userscript resume qué se llenó, qué quedó
 "a mano" y qué no encontró. Si un campo no se llena, el toast lo nombra:
-es el comportamiento correcto, no un fallo.
+complete el campo en el formulario. Revise las filas en español e inglés,
+el índice y la selección **Acceso abierto** antes de enviar.
 
 ### Paso 7 — Adjuntar el archivo y confirmar la licencia
 
@@ -195,6 +200,8 @@ del userscript instalada y el estado del trámite.
 En la página del ítem (`/items/<uuid>`), el userscript muestra un panel
 con el handle, el título y los autores observados. El operador compara
 esos datos con la ficha y pulsa **«Confirmar depósito archivado»**.
+Durante el piloto, vuelva a abrir el ítem guardado y compruebe que
+**Acceso abierto** sigue seleccionado.
 
 **Esperado:** el panel queda en "Confirmado por el operador" y el buzón
 devuelve la confirmación:
@@ -218,6 +225,17 @@ curl -s http://127.0.0.1:8000/deposito
 ### Paso 10 — Generar la constancia
 
 Desde la pantalla de la ficha, la descarga de constancia.
+
+Si salió de la ficha, vuelva a abrirla desde el reporte en la misma
+pestaña. Si recargó la página, cargue el mismo DOCX en esa pestaña y vuelva
+a la ficha. VistoBueno retoma el trámite si el servidor todavía lo
+conserva. Un trámite nuevo reemplaza el anterior y un reinicio del
+servidor vacía el buzón.
+
+Para corregir una ficha ya aceptada, pulse **«Corregir ficha confirmada»**,
+edite los datos y escriba el motivo. Guarde la corrección y confirme el
+mismo ítem desde el userscript 1.3.1 o posterior. Acepte la nueva
+confirmación en VistoBueno para generar el papeleo con la ficha corregida.
 
 **Esperado:** un `.docx` con el Modelo B y **ningún** MERGEFIELD sin
 reemplazar (el texto se ve como texto plano, no como campos de Word).
@@ -386,7 +404,7 @@ flujo queda **apto para uso diario** o necesita otra iteración.
 | Buzón | Una ranura en memoria de la API donde espera la ficha. "Última gana"; 1 h de autorrelleno y 24 h de retención del trámite |
 | Handle | La URI que asigna DSpace al ítem depositado (`https://hdl.handle.net/…`) |
 | Extraído | Un valor que la API leyó del `.docx` |
-| Manual | Un valor que escribe el operador: matrícula, DNI, ORCID |
+| Manual | Un valor que escribe el operador, como matrícula o DNI |
 | MERGEFIELD | Un campo de Word de la plantilla que el papeleo reemplaza por texto plano |
 | `detectado` | Indicador de si un valor extraído es utilizable. `false` = hay que teclearlo |
 

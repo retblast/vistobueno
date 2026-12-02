@@ -714,6 +714,53 @@ class TestConciliacion:
         registro = CLIENTE.post("/fila-registro", json=_solicitud_papeleo(tramite_id, ficha))
         assert registro.status_code == 200
 
+    def test_reconciliar_rechaza_un_tramite_reemplazado(self):
+        anterior = _publicar_ficha().json()["tramite_id"]
+        vigente = _publicar_ficha().json()["tramite_id"]
+
+        respuesta = CLIENTE.post(
+            "/ficha-pendiente/reconciliar",
+            json={
+                "tramite_id": anterior,
+                "handle": HANDLE,
+                "ficha": FICHA,
+                "motivo": "Corrección de un trámite anterior",
+                "revision_esperada": 0,
+            },
+        )
+
+        assert respuesta.status_code == 409
+        tramite = CLIENTE.get("/tramite").json()
+        assert tramite["tramite_id"] == vigente
+        assert tramite["revision"] == 0
+
+    def test_reconfirmar_conserva_el_item_y_la_hora_original(self):
+        tramite_id = _publicar_ficha().json()["tramite_id"]
+        assert _publicar_deposito(tramite_id).status_code == 204
+        assert (
+            CLIENTE.post(
+                "/ficha-pendiente/reconciliar",
+                json={
+                    "tramite_id": tramite_id,
+                    "handle": HANDLE,
+                    "ficha": FICHA,
+                    "motivo": "Corrección revisada",
+                    "revision_esperada": 0,
+                },
+            ).status_code
+            == 200
+        )
+
+        otro_item = _cuerpo_deposito(
+            tramite_id, revision=1, handle="https://hdl.handle.net/20.500.14414/123"
+        )
+        otra_hora = _cuerpo_deposito(tramite_id, revision=1, timestamp="2026-10-19T18:11:00")
+        assert CLIENTE.post("/deposito", json=otro_item).status_code == 409
+        assert CLIENTE.post("/deposito", json=otra_hora).status_code == 422
+        assert not CLIENTE.get("/tramite").json()["confirmacion_vigente"]
+        assert _publicar_deposito(tramite_id, revision=1).status_code == 204
+        assert CLIENTE.get("/deposito").json()["timestamp"] == TIMESTAMP
+
     def test_correccion_previa_a_confirmacion(self, monkeypatch):
         """Autor canónico incorrecto → ítem corregido → conciliar → confirmar."""
         monkeypatch.setenv("VISTOBUENO_FIRMA", "Responsable de prueba")

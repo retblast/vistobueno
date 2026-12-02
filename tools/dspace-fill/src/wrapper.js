@@ -476,6 +476,14 @@
 	}
 
 	function _pintarPanel(candidato, tramite, envio) {
+		const deposito = tramite.deposito;
+		if (deposito && deposito.tramite_id === tramite.tramite_id) {
+			// Una corrección conserva el ítem archivado y la hora original.
+			// El operador vuelve a confirmar la revisión que está viendo.
+			envio = deposito.handle === candidato.handle
+				? { tramite_id: tramite.tramite_id, revision: tramite.revision, timestamp: deposito.timestamp }
+				: null;
+		}
 		const revision = envio && envio.tramite_id === tramite.tramite_id ? envio.revision : null;
 		const evaluacion = _avisosDePanel(candidato, tramite, envio);
 		VBPanel.montar(doc, {

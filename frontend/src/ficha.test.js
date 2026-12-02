@@ -347,7 +347,7 @@ describe('publicarFicha (identidad del trámite)', () => {
     globalThis.fetch = async () => ({
       ok: true,
       status: 201,
-      json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN }),
+      json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN, retenido_hasta: VENCE_EN }),
     })
     try {
       const publicado = await publicarFicha('', FICHA_EJEMPLO)
@@ -399,7 +399,7 @@ describe('cabecerasBuzon', () => {
       return {
         ok: true,
         status: 201,
-        json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN }),
+        json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN, retenido_hasta: VENCE_EN }),
       }
     }
     try {
@@ -420,7 +420,7 @@ describe('cabecerasBuzon', () => {
       return {
         ok: true,
         status: 201,
-        json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN }),
+        json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN, retenido_hasta: VENCE_EN }),
       }
     }
     try {

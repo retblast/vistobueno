@@ -1756,7 +1756,7 @@ async def reportar_deposito(datos: DepositoReportado) -> None:
         _BUZON.reportar_deposito(datos.model_dump())
     except SinFichaVigente as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
-    except (TramiteNoCoincide, RevisionNoCoincide) as e:
+    except (TramiteNoCoincide, RevisionNoCoincide, HandleNoCoincide) as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     except (TituloNoCoincide, AutoresNoCoinciden) as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
@@ -1856,6 +1856,7 @@ async def marcar_inconsistencia(datos: InconsistenciaRequest) -> None:
 async def reconciliar_ficha(datos: ReconciliarRequest) -> ReconciliacionResponse:
     try:
         estado = _BUZON.reconciliar(
+            tramite_id=datos.tramite_id,
             ficha=datos.ficha.model_dump(),
             revision_esperada=datos.revision_esperada,
             handle=datos.handle,

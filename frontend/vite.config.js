@@ -39,6 +39,10 @@ export default defineConfig({
         target: API_URL,
         changeOrigin: true,
       },
+      '/tramite': {
+        target: API_URL,
+        changeOrigin: true,
+      },
       '/constancia': {
         target: API_URL,
         changeOrigin: true,
