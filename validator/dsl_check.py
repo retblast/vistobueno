@@ -182,7 +182,9 @@ _CLAVES_SECCION = frozenset({"inicio", "fin", "hasta_final"})
 
 # Claves de cada `seccion`/`secciones[]` de `patron_cantidad`.
 _CLAVES_SECCION_CANTIDAD = frozenset({"inicio", "fin", "hasta_final", "filtro", "nombre"})
-_OPERACIONES_CANTIDAD = frozenset({"count_words", "count_matches", "count_entries"})
+_OPERACIONES_CANTIDAD = frozenset(
+    {"count_words", "count_matches", "count_entries", "count_distinct_entries"}
+)
 
 
 def _validar_seccion_cantidad(

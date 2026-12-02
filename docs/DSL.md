@@ -330,7 +330,7 @@ patron_cantidad:
   secciones:
     - { nombre: resumen, inicio: resumen }
     - { nombre: abstract, inicio: abstract }
-  operacion: count_words | count_matches | count_entries
+  operacion: count_words | count_matches | count_entries | count_distinct_entries
   patron: "..."                       # solo count_matches
   filtro: "^palabras clave"           # opcional: párrafos que cuentan
   excluir: "^(palabras clave|keywords)\b"  # opcional: párrafos que NO cuentan
@@ -346,6 +346,9 @@ patron_cantidad:
 - `count_entries`: entradas separadas por `,` o `;` del texto posterior al
   primer `:` de **cada párrafo** (p. ej. `Palabras clave: a, b, c` → 3).
   Útil con `filtro` sobre el párrafo de etiqueta.
+- `count_distinct_entries`: usa la misma separación y cuenta una sola vez
+  cada entrada por sección. Ignora las diferencias de mayúsculas y los
+  espacios repetidos.
 - `secciones`: lista de secciones; cada una se cuenta y evalúa por separado
   y el detalle las nombra (`resumen=3 abstract=2`). No se puede combinar con
   `seccion`.

@@ -24,6 +24,7 @@ hace componibles y testables por separado.
 from __future__ import annotations
 
 import re
+import unicodedata
 from abc import ABC, abstractmethod
 
 from . import orcid
@@ -668,6 +669,8 @@ class AnalizadorCantidadPatron(Analizador):
       count_entries — entradas separadas por ',' o ';' del texto tras
                       el primer ':' de CADA párrafo (p. ej. "Palabras
                       clave: a, b, c").
+      count_distinct_entries — entradas únicas por sección, sin distinguir
+                               mayúsculas ni espacios repetidos.
     El texto contado proviene de una `seccion`, de una lista `secciones`
     (cada una se cuenta por separado) o de nodos XPath. `excluir` descarta
     párrafos completos antes de contar (p. ej. la línea de palabras clave
@@ -732,10 +735,10 @@ class AnalizadorCantidadPatron(Analizador):
         return secciones
 
     @staticmethod
-    def _entradas(texto: str) -> int:
+    def _entradas(texto: str) -> list[str]:
         """Entradas de UN párrafo tras su primer ':' (coma o punto y coma)."""
         cuerpo = texto.split(":", 1)[1] if ":" in texto else texto
-        return len([x for x in re.split(r"[,;]", cuerpo) if x.strip()])
+        return [x for x in re.split(r"[,;]", cuerpo) if x.strip()]
 
     def _contar(self, piezas: list[str], operacion: str) -> int:
         texto = " ".join(piezas)
@@ -745,7 +748,15 @@ class AnalizadorCantidadPatron(Analizador):
             patron = self.config.get("patron", "")
             flags = re.IGNORECASE if self.config.get("ignore_case", False) else 0
             return len(re.findall(patron, texto, flags))
-        return sum(self._entradas(p) for p in piezas)
+        entradas = (entrada for pieza in piezas for entrada in self._entradas(pieza))
+        if operacion == "count_distinct_entries":
+            return len(
+                {
+                    unicodedata.normalize("NFC", " ".join(entrada.split()).casefold())
+                    for entrada in entradas
+                }
+            )
+        return sum(1 for _ in entradas)
 
     @staticmethod
     def _rango(minimo: int, maximo: int | None) -> str:
@@ -756,7 +767,12 @@ class AnalizadorCantidadPatron(Analizador):
 
     def analizar(self, extracted: ExtractedDocx) -> tuple[bool, str]:
         operacion = self.config.get("operacion", "count_words")
-        if operacion not in ("count_words", "count_matches", "count_entries"):
+        if operacion not in (
+            "count_words",
+            "count_matches",
+            "count_entries",
+            "count_distinct_entries",
+        ):
             return False, f"operación '{operacion}' no soportada"
         minimo = self.config.get("cantidad_minima", 1)
         maximo = self.config.get("cantidad_maxima")
