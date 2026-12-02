@@ -363,10 +363,32 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
     expect(container.querySelector('.ficha-filas pre').textContent).toContain('20261234')
   })
 
+  it('edita el ORCID del asesor en extraidos y descarta el valor legado', async () => {
+    const llamadas = instalarApi()
+    const campo = 'renati.advisor.orcid'
+    const ficha = {
+      ...FICHA,
+      extraidos: [...FICHA.extraidos, { campo, valor: '0000-0002-1825-0097', detectado: true }],
+    }
+    const { container } = render(
+      <FichaDeposito data={{ ...REPORTE_VERDE, ficha_deposito: ficha }} apiUrl="" onBack={() => {}} />
+    )
+    const orcid = screen.getByLabelText('ORCID del asesor')
+    expect(orcid).toHaveValue('0000-0002-1825-0097')
+    expect(screen.getByText(/Compruebe que el ORCID corresponde al asesor/)).toBeVisible()
+    fireEvent.change(orcid, { target: { value: '' } })
+    completarDatosOperador(container)
+    fireEvent.click(screen.getByRole('button', { name: /Preparar depósito/i }))
+    await waitFor(() => expect(llamadas.some(({ url }) => url.includes('/ficha-pendiente'))).toBe(true))
+    const publicada = JSON.parse(llamadas.find(({ url }) => url.includes('/ficha-pendiente')).opciones.body)
+    expect(publicada.extraidos.find((item) => item.campo === campo)).toMatchObject({ valor: null, detectado: false })
+    expect(publicada.manuales.some((item) => item.campo === campo)).toBe(false)
+  })
+
   it('resguarda la ficha editada y la borra al volver al reporte', async () => {
     const onBack = vi.fn()
     instalarApi()
-    render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={onBack} />)
+    render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={onBack} hashArchivo={'a'.repeat(64)} />)
 
     fireEvent.change(screen.getByLabelText(/^Título$/i), {
       target: { value: 'Titulo con datos del operador' },

@@ -41,11 +41,9 @@ La respuesta de `POST /validar` trae `ficha_deposito` **solo en verde**
 
 - `extraidos` (8 campos, editables — el operador corrige lo que el
   motor detectó):
-  > **Actualizado (2026-11-30, contrato v1.16.0):** la ficha publica
-  > **once** campos. Los tres que se sumaron son
-  > `dc.description.abstract.en`, `dc.subject.en` y
-  > `dc.description.tableofcontents`; la lista vigente está en
-  > `docs/CONTRATO_API.md` y en `frontend/src/ficha.js`
+  > **Contrato v1.16.0:** la ficha incluye el resumen y las palabras
+  > clave en inglés, el índice y el ORCID del asesor. La lista vigente
+  > está en `docs/CONTRATO_API.md` y en `frontend/src/ficha.js`
   > (`CAMPOS_EXTRAIDOS`). La tabla de abajo es el pedido original.
 
   | Campo | Cómo llega | UI sugerida |
@@ -59,15 +57,28 @@ La respuesta de `POST /validar` trae `ficha_deposito` **solo en verde**
   | `escuela` | texto | input |
   | `renati.juror` | `detectado=false` siempre (captura no confiable) | opcional, a mano |
   | Con `detectado=false` el `valor` viene `null`: campo vacío editable. |
-- `manuales` (4 campos, vacíos — el operador los teclea UNA vez):
-  `matricula` y `renati.author.dni` aceptan **lista alineada por
-  posición con los autores** (una por estudiante; las tesis con dos
-  autores generan dos constancias y dos filas), `renati.advisor.dni` y
-  `renati.advisor.orcid` son únicos.
+`renati.advisor.orcid` se muestra junto al asesor en datos extraídos.
+El operador puede completarlo o quitarlo. El borrado se publica como
+`valor: null` en `extraidos` y elimina el valor legado de `manuales`.
 
-Sugerencia: resguardar la ficha editada en `localStorage` (refrescar la
-página no debe perder el trabajo del operador). Sin persistencia en el
-servidor: es un resguardo de cliente.
+- `manuales`: `matricula` y `renati.author.dni` son listas alineadas
+  por autor. `renati.advisor.dni` es un campo único.
+
+El navegador resguarda una ficha editada en `localStorage`. Después de
+recargar, vuelve a validar el mismo DOCX y abre su ficha. El resguardo se
+restaura solo si coincide el SHA-256 y ha pasado menos de una hora desde
+la última edición. Sin acceso al hash o al almacenamiento, la ficha queda
+en memoria. Un resguardo vigente de otro documento se conserva hasta que
+se edite una nueva ficha. El resguardo no recupera el trámite del buzón.
+
+Para preparar la constancia y el registro, abre **Configuración** en la
+pantalla de carga. El flujo usa los ajustes documentados en
+[`INSTALACION.md`](INSTALACION.md#35-preparar-la-constancia-y-el-registro).
+
+La carga espera hasta dos minutos, incluida la lectura de la respuesta.
+Ante HTTP 429 con `Retry-After` en segundos, conserva el archivo y el
+correo. La pantalla muestra la hora de reintento y espera una nueva
+acción del operador.
 
 ### 2.2 Botón "Preparar depósito"
 
@@ -216,7 +227,7 @@ pantalla se verificó contra la API real, no contra mocks sueltos.
 | 7 | Aceptar el handle | `POST /deposito` → 204 y `GET /deposito` devuelve `handle`, `titulo` y `timestamp` |
 | 8 | Constancia y fila del registro | `POST /constancia` → DOCX de 137 KB con los MERGEFIELD del Modelo B ya reemplazados; `?formato=zip` devuelve la constancia + `registro.csv`; `POST /fila-registro` responde en `tsv`, `csv`, `xlsx` y `json` |
 | 9 | Cabecera de token | `cabecerasBuzon()` envía `X-VistoBueno-Token` solo si hay token configurado; el backend solo lo exige para peers remotos (`tests/test_api_acceso.py`) |
-| 10 | Limpiar el resguardo | «Volver al reporte» borra la clave `vb-ficha-deposito` de `localStorage` |
+| 10 | Limpiar el resguardo | «Volver al reporte» borra el resguardo del documento actual |
 
 Comprobaciones de seguridad del servidor en la misma corrida:
 

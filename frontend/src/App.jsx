@@ -61,10 +61,12 @@ function DarkModeToggle() {
 
 function App() {
   const [reportData, setReportData] = useState(null)
+  const [hashArchivo, setHashArchivo] = useState('')
   // Vista actual: 'carga' (subir archivo), 'reporte' o 'ficha' (semana 8).
   const [vista, setVista] = useState('carga')
   const volverACarga = () => {
     setReportData(null)
+    setHashArchivo('')
     setVista('carga')
   }
   const localhost = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(window.location.hostname)
@@ -74,6 +76,7 @@ function App() {
     <FichaDeposito
       data={reportData}
       apiUrl={API_BASE_URL}
+      hashArchivo={hashArchivo}
       onBack={() => setVista('reporte')}
     />
   ) : reportData ? (
@@ -83,7 +86,14 @@ function App() {
       onIrAFicha={() => setVista('ficha')}
     />
   ) : (
-    <Upload onValidated={(data) => { setReportData(data); setVista('reporte') }} apiUrl={API_BASE_URL} />
+    <Upload
+      onValidated={(data, hash) => {
+        setReportData(data)
+        setHashArchivo(hash ?? '')
+        setVista('reporte')
+      }}
+      apiUrl={API_BASE_URL}
+    />
   )
 
   return (

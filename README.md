@@ -597,7 +597,7 @@ el reporte. **Nunca toca el semáforo** ni produce `RuleResult`. Funcionalidades
 `GET /asistente/estado` y `POST /asistente/explicar` están implementados
 en `validator/api.py` (contrato v1.15.0 en `docs/CONTRATO_API.md`).
 **Pendiente**: los botones del frontend (contrato en `docs/HANDOVER_API_IA.md`;
-el botón de explicación necesita un plazo mayor que los 30 s de la
+el botón de explicación necesita un plazo mayor que los 2 minutos de la
 validación y debe reintentar ante un `429` leyendo `Retry-After`).
 
 Configuración: `OLLAMA_URL` (habilita el módulo), `OLLAMA_MODEL` (por defecto

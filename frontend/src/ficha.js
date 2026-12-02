@@ -35,6 +35,7 @@ export const CAMPOS_EXTRAIDOS = [
   { campo: CAMPO_TITULO, etiqueta: 'Título', tipo: 'texto' },
   { campo: CAMPO_AUTORES, etiqueta: 'Autores', tipo: 'lista' },
   { campo: CAMPO_ADVISEOR, etiqueta: 'Asesor', tipo: 'texto' },
+  { campo: CAMPO_ORCID_ASESOR, etiqueta: 'ORCID del asesor', tipo: 'texto' },
   { campo: CAMPO_RESUMEN, etiqueta: 'Resumen', tipo: 'area' },
   { campo: CAMPO_RESUMEN_EN, etiqueta: 'Resumen (inglés)', tipo: 'area', filas: 10 },
   { campo: CAMPO_PALABRAS, etiqueta: 'Palabras clave', tipo: 'lista' },
@@ -49,7 +50,6 @@ export const CAMPOS_MANUALES = [
   { campo: CAMPO_MATRICULA, etiqueta: 'Matrícula', tipo: 'lista-autor' },
   { campo: CAMPO_DNI_AUTOR, etiqueta: 'DNI del autor', tipo: 'lista-autor' },
   { campo: CAMPO_DNI_ASESOR, etiqueta: 'DNI del asesor', tipo: 'texto' },
-  { campo: CAMPO_ORCID_ASESOR, etiqueta: 'ORCID del asesor', tipo: 'texto' },
 ]
 
 // Normaliza para comparar: minúsculas, sin acentos y sin espacios dobles.
@@ -72,6 +72,16 @@ export const valorDe = (ficha, campo) => {
 // Devuelve una ficha nueva con el campo actualizado (no muta la original).
 export const establecerValor = (ficha, campo, valor) => {
   const base = { extraidos: [], manuales: [], ...ficha }
+  if (campo === CAMPO_ORCID_ASESOR) {
+    const extraidos = base.extraidos.filter((item) => item.campo !== campo)
+    const manuales = base.manuales.filter((item) => item.campo !== campo)
+    const anterior = base.extraidos.find((item) => item.campo === campo)
+    const texto = typeof valor === 'string' && valor.trim() ? valor : null
+    const editado = {
+      ...anterior, campo, valor: texto, detectado: Boolean(texto && anterior?.detectado),
+    }
+    return { ...base, extraidos: [...extraidos, editado], manuales }
+  }
   const secciones = ['extraidos', 'manuales']
   for (const seccion of secciones) {
     const items = Array.isArray(base[seccion]) ? base[seccion] : []

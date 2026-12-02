@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CAMPOS_EXTRAIDOS,
   CAMPOS_MANUALES,
+  CAMPO_ORCID_ASESOR,
   autoresDe,
   construirCuerpoConstancia,
   construirCuerpoFilaRegistro,
@@ -19,56 +20,21 @@ import {
   tituloDe,
   valorDe,
 } from '../ficha'
+import { almacenLocal, borrarResguardo, guardarResguardo, leerResguardo, mensajeResguardo } from '../resguardo'
 
 // Frecuencia del sondeo del buzón (handover S8 §2.3: ~3 s).
 const INTERVALO_SONDEO_MS = 3000
-// Clave del resguardo en localStorage: la ficha editada no debe perderse si el
-// operador recarga la página a mitad del trámite.
-const CLAVE_RESGUARDO = 'vb-ficha-deposito'
 
-const cargarResguardo = (clave) => {
-  try {
-    const crudo = window.localStorage.getItem(CLAVE_RESGUARDO)
-    if (!crudo) return null
-    const guardado = JSON.parse(crudo)
-    return guardado?.clave === clave ? guardado.ficha : null
-  } catch {
-    return null
-  }
-}
-
-const guardarResguardo = (clave, ficha) => {
-  try {
-    window.localStorage.setItem(CLAVE_RESGUARDO, JSON.stringify({ clave, ficha }))
-  } catch {
-    // Sin localStorage (modo privado, cuota llena): la ficha sigue en memoria.
-  }
-}
-
-const borrarResguardo = () => {
-  try {
-    window.localStorage.removeItem(CLAVE_RESGUARDO)
-  } catch {
-    // sin localStorage no hay resguardo que borrar
-  }
-}
-
-function FichaDeposito({ data, apiUrl, onBack }) {
+function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
   // Token compartido del buzón (opcional): el backend lo exige solo si está
   // definido (VISTOBUENO_API_TOKEN). En el loopback no hace falta, así que
   // sin VITE_API_TOKEN la SPA sigue hablando sin header.
   const tokenBuzon = import.meta.env.VITE_API_TOKEN || ''
   const fichaInicial = data?.ficha_deposito
-  // La clave del resguardo incluye el archivo: dos tesis no comparten ficha.
-  const clave = useMemo(
-    () => String(data?.metadatos?.archivo_nombre ?? 'ficha'),
-    [data]
-  )
-  const [ficha, setFicha] = useState(() => {
-    const guardada = cargarResguardo(clave)
-    return guardada ?? fichaInicial
-  })
-  const [recuperada, setRecuperada] = useState(() => Boolean(cargarResguardo(clave)))
+  const [resguardo] = useState(() => leerResguardo(almacenLocal(), hashArchivo))
+  const [ficha, setFicha] = useState(() => resguardo.ficha ?? fichaInicial)
+  const [editada, setEditada] = useState(false)
+  const [noSePudoGuardar, setNoSePudoGuardar] = useState(false)
   const [fase, setFase] = useState('edicion') // edicion | esperando | recibido | listo
   const [error, setError] = useState(null)
   const [aviso, setAviso] = useState(null)
@@ -100,16 +66,20 @@ function FichaDeposito({ data, apiUrl, onBack }) {
   const plan = useMemo(() => planDeDescargas(ficha), [ficha])
   const faltantes = useMemo(() => faltantesDe(ficha), [ficha])
 
-  // Resguardo de la ficha editada en cada cambio.
   useEffect(() => {
-    if (!ficha) return
-    guardarResguardo(clave, ficha)
-  }, [clave, ficha])
+    if (resguardo.motivo && resguardo.motivo !== 'otro') {
+      borrarResguardo(almacenLocal(), hashArchivo, true)
+    }
+  }, [hashArchivo, resguardo.motivo])
+
+  useEffect(() => {
+    if (!editada || !ficha) return
+    setNoSePudoGuardar(!guardarResguardo(almacenLocal(), hashArchivo, ficha))
+  }, [editada, hashArchivo, ficha])
 
   const editar = useCallback((campo, valor) => {
     setFicha((actual) => establecerValor(actual, campo, valor))
-    // Al tomar la-edición el aviso de «ficha recuperada» ya no aporta nada.
-    setRecuperada(false)
+    setEditada(true)
   }, [])
 
   // Sondeo del buzón mientras el panel de espera está abierto.
@@ -276,7 +246,7 @@ function FichaDeposito({ data, apiUrl, onBack }) {
   // ficha terminó y no conviene dejar datos personales (DNI, matrícula) en el
   // navegador más tiempo del necesario.
   const volverAlReporte = () => {
-    borrarResguardo()
+    borrarResguardo(almacenLocal(), hashArchivo)
     onBack()
   }
 
@@ -308,9 +278,19 @@ function FichaDeposito({ data, apiUrl, onBack }) {
           archivo <strong>lo adjunta usted</strong> en el formulario oficial: la app no escribe en
           DSpace.
         </p>
-        {recuperada && (
+        {!editada && resguardo.ficha && (
           <div className="aviso info" role="status">
             <span className="ejemplos">Se recuperó la ficha guardada en este navegador.</span>
+          </div>
+        )}
+        {!editada && resguardo.motivo && (
+          <div className="aviso info" role="status">
+            <span className="ejemplos">{mensajeResguardo(resguardo.motivo)}</span>
+          </div>
+        )}
+        {noSePudoGuardar && (
+          <div className="aviso info" role="status">
+            <span className="ejemplos">La ficha queda en esta pantalla. El navegador no pudo guardar el resguardo.</span>
           </div>
         )}
         {aviso && (
@@ -334,13 +314,14 @@ function FichaDeposito({ data, apiUrl, onBack }) {
           {CAMPOS_EXTRAIDOS.map(({ campo, etiqueta, tipo, filas }) => {
             const valor = valorDe(ficha, campo)
             const detectado = ficha?.extraidos?.find((c) => c.campo === campo)?.detectado
+            const esOrcid = campo === CAMPO_ORCID_ASESOR
             const id = `extraido-${campo}`
             const texto = Array.isArray(valor) ? valor.join('\n') : (valor ?? '')
             return (
               <div className="campo-ficha" key={campo}>
                 <label htmlFor={id}>
                   {etiqueta}
-                  {detectado === false && <span className="opcional"> (no detectado)</span>}
+                  {!esOrcid && detectado === false && <span className="opcional"> (no detectado)</span>}
                 </label>
                 {tipo === 'area' ? (
                   <textarea
@@ -364,9 +345,17 @@ function FichaDeposito({ data, apiUrl, onBack }) {
                     id={id}
                     type="text"
                     value={texto}
+                    aria-describedby={esOrcid ? `${id}-ayuda` : undefined}
                     onChange={(e) => editar(campo, e.target.value)}
                     disabled={fase === 'esperando'}
                   />
+                )}
+                {esOrcid && (
+                  <p id={`${id}-ayuda`} className="campo-ayuda">
+                    {texto
+                      ? 'Compruebe que el ORCID corresponde al asesor.'
+                      : 'No hay ORCID del asesor. Escríbalo si lo conoce.'}
+                  </p>
                 )}
               </div>
             )
