@@ -52,6 +52,7 @@ ORIGENES_ESPERADOS = {
     "encabezado_formato": "plantilla",
     "notas_al_pie_consistencia": "calidad_tecnica",
     "track_changes_sin_resolver": "calidad_tecnica",
+    "numeracion_secuencia_paginas": "parafasis",
 }
 
 # Citas que hoy se presentan como literales pero están recortadas con

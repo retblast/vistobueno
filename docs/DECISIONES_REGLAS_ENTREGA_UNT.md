@@ -30,7 +30,7 @@ pie `default` contiene `PAGE`. La marca aparece en la segunda sección.
 
 **Severidad:** `warning`. La tesis aprobada sigue verde.
 
-**Estado:** decidido. Implementación pendiente.
+**Estado:** implementado. Nueva regla `folio_caratula` (severidad `warning`) en `reglas_unt.yaml`, analizador `pie_efectivo` en `validator/analizadores.py`, registrado en `validator/compilador.py` y `validator/dsl_check.py`. La tesis aprobada sigue verde porque el aviso no bloquea.
 
 ## RN-04 · Márgenes
 
@@ -83,7 +83,11 @@ campos.
 título en la región de preliminares. Una mención en prosa no satisface la
 regla.
 
-**Estado:** decidido. Implementación pendiente.
+**Estado:** implementado. Nueva regla `numeracion_secuencia_paginas`
+(severidad `warning`) en `reglas_unt.yaml`, analizador `numeracion_paginas` en
+`validator/analizadores.py`, registrado en `validator/compilador.py` y
+`validator/dsl_check.py`. La tesis aprobada pasa: 48 entradas con página,
+romanos ii–xii, arábigos 13–115, primer arábigo = último romano + 1.
 
 ## RN-13 · Anexos
 

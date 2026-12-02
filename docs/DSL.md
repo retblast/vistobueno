@@ -549,6 +549,31 @@ nota_pie:
 Usado por la regla *notas_al_pie_consistencia* (warning, estándar Word;
 el manual no la regula).
 
+### 13b. `pie_efectivo` → `AnalizadorPieEfectivo` (RN-01)
+
+Comprueba si el **pie efectivo de la primera sección** imprime un número de
+página en la carátula.
+
+```yaml
+pie_efectivo:
+  parte: document
+  contexto: todos
+  xpath: //w:sectPr[1]
+  n_a_si_sin_nodos: true
+  footer_xpath: //w:instrText[contains(concat(' ', normalize-space(.), ' '), ' PAGE ')]
+```
+
+- Inspecciona el **primer** `w:sectPr` del documento (no cualquier `sectPr`).
+- Si declara `w:titlePg` activo (sin `w:val="0"`/`"false"`/`"off"`), el pie
+  efectivo es `first` y la regla se declara **n/a**: la carátula está cubierta
+  por `caratula_no_se_enumera` (severidad `error`).
+- Si no declara `titlePg`, el pie efectivo es `default`. Comprueba si algún pie
+  del paquete contiene un campo `PAGE`: si lo hay, Word lo imprime en la
+  carátula y la regla falla como aviso (`warning`).
+- `n_a_si_sin_nodos: true` permite declarar n/a cuando no hay `sectPr`.
+
+Usado por la regla *folio_caratula* (warning, Manual párr. 184; RN-01).
+
 ### 14. `toc_apunta` → `AnalizadorTocApunta` (F2 ítem 11)
 
 Verifica que cada entrada del **índice de contenidos** apunte a una sección
@@ -594,6 +619,37 @@ toc_numeracion:
 - Sin región de índice → la regla **pasa (n/a)**.
 
 Usado por la regla *indice_numeracion_jerarquica* (warning, Manual párr. 194).
+
+### 15b. `numeracion_paginas` → `AnalizadorNumeracionPaginas` (RN-08)
+
+Valida la **secuencia de números de página** que imprime el índice de
+contenidos:
+
+```yaml
+numeracion_paginas:
+  operacion: secuencia_paginas
+  regex_indice: "^indice(\\s+de\\s+contenidos)?$"
+```
+
+- La página de cada entrada es su **último token** separado por espacios (el
+  tabulador de Word ya llega como espacio).
+- **Invariante 1 — página parseable:** cada página debe ser un romano
+  (`vii`, `xii`) o un arábigo (`13`, `115`). Una página que no parsea falla
+  con `paginas_invalidas`.
+- **Invariante 2 — orden no-decreciente:** los romanos van antes que los
+  arábigos, y dentro de cada grupo el valor no disminuye. Un romano después de
+  un arábigo falla con `roman_despues_arabigo`; un arábigo menor que el
+  anterior falla con `arabigo_decreciente`.
+- **Invariante 3 — transición:** el primer arábigo debe ser el último romano
+  más uno. Si no, falla con `transicion_invalida`.
+- Sin región de índice, o con entradas que no imprimen página, la regla
+  **pasa (n/a)**.
+
+Un documento con solo romanos o solo arábigos pasa: no hay transición que
+verificar.
+
+Usado por la regla *numeracion_secuencia_paginas* (warning, Manual párr. 139-140;
+RN-08).
 
 ---
 

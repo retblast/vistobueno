@@ -122,7 +122,7 @@ def test_doc_bueno_pasa_sin_fallos():
     finally:
         _sin_archivo(path)
 
-    assert len(res) == 54
+    assert len(res) == 56
     fallos = {rid for rid, r in res.items() if not r.passed}
     assert fallos == set(), f"fallos={sorted(fallos)}"
 
@@ -163,4 +163,4 @@ def test_mutaciones_cubren_las_54_reglas():
     """Cadena de seguridad: toda regla de reglas_unt.yaml tiene mutación."""
     ids_yaml = {r["id"] for r in RULES["reglas"]}
     assert ids_yaml == set(REGLAS)
-    assert len(REGLAS) == 54
+    assert len(REGLAS) == 56

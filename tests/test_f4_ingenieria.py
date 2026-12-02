@@ -398,8 +398,8 @@ class TestIntegracion:
         path = _make_docx(headings=["INTRODUCCION", "RESULTADOS"])
         try:
             resultados = validate_docx(path, rules)
-            # 54 del YAML + 1 centinela: docx mínimo sin clasificar -> el paso
+            # 56 del YAML + 1 centinela: docx mínimo sin clasificar -> el paso
             # 6 agrega `tipo_documento_no_determinado`.
-            assert len(resultados) == 55
+            assert len(resultados) == 57
         finally:
             Path(path).unlink(missing_ok=True)

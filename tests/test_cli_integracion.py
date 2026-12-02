@@ -101,9 +101,9 @@ def test_cli_severity_filtra_resultados(docx, monkeypatch, capsys):
 
 
 def test_cli_texto_distingue_evaluadas_de_no_aplicables(docx, monkeypatch, capsys):
-    """VA-18: el modo texto no presenta las 54 reglas como evaluadas."""
+    """VA-18: el modo texto no presenta las 56 reglas como evaluadas."""
     code, captured = _correr([docx, str(YAML)], monkeypatch, capsys)
     assert code is None
-    assert "Reglas evaluadas: 44 de 54" in captured.out
-    assert "No aplicables: 10" in captured.out
-    assert "Total reglas evaluadas: 54" not in captured.out
+    assert "Reglas evaluadas: 45 de 56" in captured.out
+    assert "No aplicables: 11" in captured.out
+    assert "Total reglas evaluadas: 56" not in captured.out

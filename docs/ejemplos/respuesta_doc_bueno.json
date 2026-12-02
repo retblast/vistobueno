@@ -109,11 +109,11 @@
     ]
   },
   "resumen": {
-    "total": 54,
-    "total_evaluadas": 44,
-    "reglas_no_aplicables": 10,
+    "total": 56,
+    "total_evaluadas": 45,
+    "reglas_no_aplicables": 11,
     "fallidos_error": 0,
-    "fallidos_warning": 0
+    "fallidos_warning": 1
   },
   "resultados": [
     {
@@ -369,6 +369,18 @@
       "aplicable": true
     },
     {
+      "rule_id": "numeracion_secuencia_paginas",
+      "paso": false,
+      "severidad": "warning",
+      "mensaje": "Los números de página del índice forman una secuencia válida (romanos, luego arábigos, correlativos)",
+      "esperado": "secuencia romana no-decreciente seguida de arábigos; primer arábigo = último romano + 1",
+      "encontrado": "orden_invalido=arabigo_decreciente=1",
+      "ubicacion": "Sección \"Formato general\" (párr. 139-140); página 2 (estimada)",
+      "fuente": "MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx",
+      "cita": "\"Las páginas preliminares son numeradas en romanos minúscula en orden correlativo; ... La numeración en arábigos se inicia en la introducción contando el número de páginas en romanos (por ejemplo, si la numeración de las páginas preliminares termina en \"xi\", corresponde a la primera página de la Introducción el número 12).\"",
+      "aplicable": true
+    },
+    {
       "rule_id": "caratula_no_se_enumera",
       "paso": true,
       "severidad": "error",
@@ -379,6 +391,18 @@
       "fuente": "MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx",
       "cita": "\"La página número i, se cuenta, pero no se enumera.\"",
       "aplicable": true
+    },
+    {
+      "rule_id": "folio_caratula",
+      "paso": true,
+      "severidad": "warning",
+      "mensaje": "La carátula (página i) no muestra número de página",
+      "esperado": "sin número visible",
+      "encontrado": "no aplica a este documento",
+      "ubicacion": "Carátula, especificaciones (párr. 184)",
+      "fuente": "MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx",
+      "cita": "\"La página número i, se cuenta, pero no se enumera.\"",
+      "aplicable": false
     },
     {
       "rule_id": "caratula_universidad_negrita_mayusculas",
@@ -765,12 +789,17 @@
       "aplicable": true
     }
   ],
-  "como_preguntar_a_una_ia": [],
+  "como_preguntar_a_una_ia": [
+    {
+      "rule_id": "numeracion_secuencia_paginas",
+      "prompt": "Tengo un documento de tesis en Word (Universidad Nacional de Trujillo). Detecté un problema de formato:\n\n- Regla incumplida: Los números de página del índice forman una secuencia válida (romanos, luego arábigos, correlativos)\n- Valor esperado según el reglamento: secuencia romana no-decreciente seguida de arábigos; primer arábigo = último romano + 1\n- Lo que encontró el validador: orden_invalido=arabigo_decreciente=1\n- Paráfrasis del reglamento: \"Las páginas preliminares son numeradas en romanos minúscula en orden correlativo; ... La numeración en arábigos se inicia en la introducción contando el número de páginas en romanos (por ejemplo, si la numeración de las páginas preliminares termina en \"xi\", corresponde a la primera página de la Introducción el número 12).\"\n\n¿Puedes darme instrucciones paso a paso para corregir esto en Microsoft Word, sin afectar el resto del formato del documento?"
+    }
+  ],
   "metadatos": {
     "archivo_nombre": "doc_bueno.docx",
     "archivo_tamano_bytes": 5835,
-    "reglas_evaluadas": 44,
-    "reglas_totales": 54,
+    "reglas_evaluadas": 45,
+    "reglas_totales": 56,
     "version_esquema": "2026-09-01",
     "tipo_documento_declarado": null,
     "tipo_documento_inferido": "tinv_cuantitativo",

@@ -57,6 +57,8 @@ _SECCIONES = (
     "toc_numeracion",
     "deteccion_tipo",
     "extraccion",
+    "numeracion_paginas",
+    "pie_efectivo",
 )
 
 # Campos interpretados como expresiones regulares por los analizadores.

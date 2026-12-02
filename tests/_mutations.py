@@ -19,7 +19,7 @@ import yaml
 from _docx_builder import _ANADIDAS_REVISION, _HEADINGS_CUANT, _headings_insertadas
 
 # ---------------------------------------------------------------------------
-# Nombres de las reglas de reglas_unt.yaml (50).
+# Nombres de las reglas de reglas_unt.yaml (56).
 # ---------------------------------------------------------------------------
 
 REGLAS = [
@@ -44,7 +44,9 @@ REGLAS = [
     "numeracion_posicion",
     "numeracion_preliminares_romano",
     "numeracion_cuerpo_arabigo",
+    "numeracion_secuencia_paginas",
     "caratula_no_se_enumera",
+    "folio_caratula",
     "caratula_universidad_negrita_mayusculas",
     "caratula_facultad_negrita_mayusculas",
     "caratula_titulo_negrita_mixta",
@@ -188,7 +190,20 @@ REGLAS_ACOPLADAS = {
     # Acople unidireccional: la presencia la reporta indice_subdivisiones.
     # (Las reglas de TOC pasan a n/a con ese renombre, pero el `found` exitoso
     # es "cumple" en ambos casos -> sin acople observable.)
-    "indice_subdivisiones": {"indice_paginas_separadas"},
+    # numeracion_secuencia_paginas también pasa a n/a: sin región de índice
+    # no hay entradas de las que leer la secuencia de páginas.
+    "indice_subdivisiones": {"indice_paginas_separadas", "numeracion_secuencia_paginas"},
+    # caratula_no_se_enumera y folio_caratula comparten la mutación titlepg=False:
+    # quitar titlePg hace que ambas fallen (error y aviso respectivamente).
+    "caratula_no_se_enumera": {"folio_caratula"},
+    "folio_caratula": {"caratula_no_se_enumera"},
+    # numeracion_secuencia_paginas cambia el texto de una entrada del índice
+    # (página malformada «12a»), lo que altera _norm_indice y rompe
+    # indice_apunta_secciones.
+    "numeracion_secuencia_paginas": {"indice_apunta_secciones"},
+    # indice_apunta_secciones inserta una entrada con página 40 entre la 18 y
+    # la 20, rompiendo el orden no-decreciente de numeracion_secuencia_paginas.
+    "indice_apunta_secciones": {"numeracion_secuencia_paginas"},
     # estructura_tinv_cuantitativo renombra "SITUACIÓN PROBLEMÁTICA" ->
     # "PROBLEMÁTICA Y CONTEXTO": la entrada "1.1. SITUACIÓN PROBLEMÁTICA" del
     # índice deja de apuntar a una sección real (falla indice_apunta_secciones).
@@ -228,6 +243,7 @@ NO_APLICABLES_BASE = {
     "referencias_maximo_tsp_sesion",
     "anexos_minimos_cualitativo",
     "proyecto_caratula_texto",
+    "folio_caratula",
 }
 
 
@@ -439,7 +455,13 @@ _MUTACIONES = {
     # El decimal explícito es válido (NM-01); la mutación debe usar un
     # formato realmente incorrecto para seguir probando la regla.
     "numeracion_cuerpo_arabigo": lambda c: c.update(final_numtype="lowerRoman"),
+    "numeracion_secuencia_paginas": lambda c: c.update(
+        tdc_entradas=[
+            (n, "ABSTRACT 12a" if t == "ABSTRACT vii" else t) for n, t in c.get("tdc_entradas", [])
+        ]
+    ),
     "caratula_no_se_enumera": lambda c: c.update(titlepg=False),
+    "folio_caratula": lambda c: c.update(titlepg=False),
     "caratula_universidad_negrita_mayusculas": lambda c: c["portada"]["univ"].update(negrita=False),
     "caratula_facultad_negrita_mayusculas": lambda c: c["portada"]["facultad"].update(
         negrita=False
@@ -489,13 +511,13 @@ _MUTACIONES = {
     # alterar la jerarquía del ítem 12.
     "indice_apunta_secciones": lambda c: _insertar_tdc(
         c,
-        "1.5 VARIABLE(S) Y OPERACIONALIZACIÓN 11",
+        "1.5 VARIABLE(S) Y OPERACIONALIZACIÓN 18",
         (2, "1.6. DELIMITACIÓN DE LA INVESTIGACIÓN 40"),
     ),
     # ítem 12 (indice_numeracion_jerarquica): renumera una subsección fuera de
     # su capítulo (2.2 bajo el capítulo I) -> capitulo_descolgado.
     "indice_numeracion_jerarquica": lambda c: _renumerar_tdc(
-        c, "1.2. ENUNCIADO DEL PROBLEMA 4", "2.2. ENUNCIADO DEL PROBLEMA 4"
+        c, "1.2. ENUNCIADO DEL PROBLEMA 11", "2.2. ENUNCIADO DEL PROBLEMA 11"
     ),
     # deteccion_tipo_documento: el autor declara en el Anexo 10 un tipo que no
     # corresponde a la estructura del documento (marca "cualitativo" sobre un

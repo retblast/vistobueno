@@ -17,13 +17,13 @@ detalle de los hallazgos está en
 | Métrica | Valor |
 |---|---:|
 | Semáforo | verde |
-| Reglas del catálogo | 54 |
-| Reglas evaluadas | 42 |
+| Reglas del catálogo | 56 |
+| Reglas evaluadas | 44 |
 | Reglas no aplicables | 12 |
 | Errores | 0 |
-| Avisos | 5 |
+| Avisos | 6 |
 
-Los cinco avisos:
+Los seis avisos:
 
 | Regla | Medición |
 |---|---|
@@ -31,6 +31,7 @@ Los cinco avisos:
 | `caratula_optar_grado_tamano` | 9 de 9 valores a 12 pt; el manual pide 13 pt |
 | `caratula_logotipo_tamano` | logo de 6.56 × 4.21 cm; rango esperado 6.73 × 4.84 ± 0.10 cm |
 | `sangria_parrafo` | 4 de 144 valores fuera de 1.27 cm: dos a 1.00 cm y dos a 0.50 cm, en las páginas 53 y 54 |
+| `folio_caratula` | la primera sección no declara `titlePg` y su pie `default` imprime `PAGE`, así que la carátula muestra número |
 | `anexos_minimos_cuantitativo` | 5 de 9 títulos reconocidos por texto; faltan reporte de similitud, carta de autorización institucional, declaración jurada y carta de autorización de publicación |
 
 ## Mediciones estructurales
@@ -78,6 +79,15 @@ carátula imprime un número aunque el manual pide contarla sin mostrarla.
 
 Las entradas no cubren todas las páginas: el índice omite páginas sin entrada.
 La continuidad que importa es la transición entre sistemas de numeración.
+
+La regla `numeracion_secuencia_paginas` (RN-08) aplica estas mediciones y la
+tesis aprobada la pasa: las 48 entradas imprimen página, el orden no
+decreciente y la primera arábiga (13) es la última romana (12) más uno.
+
+Las cinco plantillas oficiales guardan el índice dentro de un `w:sdt` (el
+campo TOC de Word), que el extractor no recorre, así que la regla no aplica
+en ellas. Sus 46 entradas sí obeyecen los tres invariantes: romanos ii a ix,
+arábigos 10 a 24 y primera arábiga = última romana + 1.
 
 ## Detección del tipo de documento
 

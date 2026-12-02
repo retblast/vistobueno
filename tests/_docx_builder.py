@@ -100,26 +100,26 @@ TDC_ENTRADAS_BASE = [
     (1, "PRESENTACIÓN iii"),
     (1, "RESUMEN v"),
     (1, "ABSTRACT vii"),
-    (1, "I. INTRODUCCIÓN 1"),
-    (2, "1.1. SITUACIÓN PROBLEMÁTICA 2"),
-    (2, "1.2. ENUNCIADO DEL PROBLEMA 4"),
-    (2, "1.3. JUSTIFICACIÓN O IMPORTANCIA 6"),
-    (2, "1.4. OBJETIVOS 9"),
-    (2, "1.5 VARIABLE(S) Y OPERACIONALIZACIÓN 11"),
-    (1, "II. MARCO TEÓRICO 13"),
-    (2, "2.1. ANTECEDENTES (ESTADO DEL ARTE) 14"),
-    (2, "2.2. BASES TEÓRICAS 17"),
-    (1, "III. METODOLOGÍA 20"),
-    (2, "3.1. POBLACIÓN Y MUESTRA 21"),
-    (2, "3.2. DISEÑO DE INVESTIGACIÓN 23"),
-    (2, "3.3. INSTRUMENTO(S) USADO(S) EN LA RECOLECCIÓN DE DATOS 25"),
+    (1, "I. INTRODUCCIÓN 8"),
+    (2, "1.1. SITUACIÓN PROBLEMÁTICA 9"),
+    (2, "1.2. ENUNCIADO DEL PROBLEMA 11"),
+    (2, "1.3. JUSTIFICACIÓN O IMPORTANCIA 13"),
+    (2, "1.4. OBJETIVOS 16"),
+    (2, "1.5 VARIABLE(S) Y OPERACIONALIZACIÓN 18"),
+    (1, "II. MARCO TEÓRICO 20"),
+    (2, "2.1. ANTECEDENTES (ESTADO DEL ARTE) 21"),
+    (2, "2.2. BASES TEÓRICAS 24"),
+    (1, "III. METODOLOGÍA 27"),
+    (2, "3.1. POBLACIÓN Y MUESTRA 28"),
+    (2, "3.2. DISEÑO DE INVESTIGACIÓN 30"),
+    (2, "3.3. INSTRUMENTO(S) USADO(S) EN LA RECOLECCIÓN DE DATOS 32"),
     (
         2,
-        "3.4. MÉTODOS, TÉCNICAS Y PROCEDIMIENTOS USADOS EN EL ANÁLISIS E INTERPRETACIÓN DE DATOS 27",
+        "3.4. MÉTODOS, TÉCNICAS Y PROCEDIMIENTOS USADOS EN EL ANÁLISIS E INTERPRETACIÓN DE DATOS 34",
     ),
-    (1, "IV. RESULTADOS 30"),
-    (1, "V. CONCLUSIONES 33"),
-    (1, "VI. ANEXOS 35"),
+    (1, "IV. RESULTADOS 37"),
+    (1, "V. CONCLUSIONES 40"),
+    (1, "VI. ANEXOS 42"),
 ]
 
 
@@ -499,8 +499,8 @@ def configuracion_titulo_romano() -> dict:
     idx = cfg["headings"].index("OBJETIVOS")
     cfg["headings"].insert(idx + 1, "GENERAL")
     for i, (_nivel, texto) in enumerate(cfg["tdc_entradas"]):
-        if texto == "1.4. OBJETIVOS 9":
-            cfg["tdc_entradas"].insert(i + 1, (2, "1.4.1. GENERAL 9"))
+        if texto == "1.4. OBJETIVOS 16":
+            cfg["tdc_entradas"].insert(i + 1, (2, "1.4.1. GENERAL 16"))
             break
     return cfg
 
@@ -517,12 +517,12 @@ def configuracion_indice_tabs() -> dict:
     """
     cfg = configuracion_titulo_romano()
     reemplazos = {
-        "1.4.1. GENERAL 9": "1.4.1.\\tGENERAL\\t9",
+        "1.4.1. GENERAL 16": "1.4.1.\\tGENERAL\\t16",
         "PRESENTACIÓN iii": "PRESENTACIÓN\\tiii",
         "RESUMEN v": "RESUMEN\\tx",
         "ABSTRACT vii": "ABSTRACT\\txi",
-        "I. INTRODUCCIÓN 1": "I.\\tINTRODUCCIÓN\\t1",
-        "1.1. SITUACIÓN PROBLEMÁTICA 2": "1.1.\\tSITUACIÓN PROBLEMÁTICA\\t2",
+        "I. INTRODUCCIÓN 8": "I.\\tINTRODUCCIÓN\\t8",
+        "1.1. SITUACIÓN PROBLEMÁTICA 9": "1.1.\\tSITUACIÓN PROBLEMÁTICA\\t9",
     }
     cfg["tdc_entradas"] = [
         (nivel, reemplazos.get(texto, texto)) for nivel, texto in cfg["tdc_entradas"]
