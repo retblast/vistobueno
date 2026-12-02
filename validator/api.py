@@ -27,7 +27,7 @@ from datetime import datetime
 from functools import cache
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Annotated, Any, Literal, cast
 from zoneinfo import ZoneInfo
 
 from email_validator import EmailNotValidError, validate_email
@@ -68,6 +68,7 @@ from .api_models import (
     FilasRegistroResponse,
     InconsistenciaAPI,
     InconsistenciaRequest,
+    ItemPendienteAPI,
     MetadatosValidacion,
     NotificacionAPI,
     PrioridadItemAPI,
@@ -94,6 +95,7 @@ from .buzon import (
     SinFichaVigente,
     TituloNoCoincide,
     TramiteNoCoincide,
+    TramiteProtegido,
 )
 from .constancia import (
     MIME_DOCX as MIME_DOCX_CONSTANCIA,
@@ -1607,8 +1609,8 @@ def _deposito_recibido(datos: dict, revision: int) -> DepositoRecibido:
     description=(
         "La SPA publica la ficha (extraídos + manuales) para que el "
         "userscript de depósito la lea desde el navegador del operador. "
-        "Cada publicación crea un `tramite_id` y una `revision` nuevos, y "
-        "descarta el depósito anterior, aunque el título sea el mismo. "
+        "Cada publicación crea un trámite nuevo. Si hay un ítem archivado "
+        "en el trámite retenido, la solicitud debe autorizar su reemplazo. "
         "El buzón tiene UNA ranura ('última gana'). La ficha es elegible "
         "para autorelleno durante `autofill_hasta` (1 hora por defecto); "
         "el trámite completo se retiene hasta `retenido_hasta` (24 horas "
@@ -1617,11 +1619,32 @@ def _deposito_recibido(datos: dict, revision: int) -> DepositoRecibido:
         "si hay token configurado, exige el header "
         f"'{CABECERA_TOKEN_BUZON}'."
     ),
-    responses={403: {"description": "Petición desde otro equipo o sin token válido"}},
+    responses={
+        403: {"description": "Petición desde otro equipo o sin token válido"},
+        409: {"description": "El trámite archivado requiere autorización para reemplazarlo"},
+    },
     dependencies=[Depends(verificar_acceso_local)],
 )
-async def publicar_ficha_pendiente(ficha: FichaDeposito) -> FichaPendientePublicada:
-    publicacion = _BUZON.publicar_ficha(ficha.model_dump())
+async def publicar_ficha_pendiente(
+    ficha: FichaDeposito,
+    reemplazar_tramite_id: Annotated[str | None, Query(min_length=1)] = None,
+) -> FichaPendientePublicada:
+    try:
+        publicacion = _BUZON.publicar_ficha(
+            ficha.model_dump(), reemplazar_tramite_id=reemplazar_tramite_id
+        )
+    except TramiteProtegido as e:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "codigo": "tramite_protegido",
+                "tramite_id": e.tramite_id,
+                "handle": e.handle,
+                "mensaje": str(e),
+            },
+        ) from e
+    except TramiteNoCoincide as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     return FichaPendientePublicada(
         tramite_id=publicacion.tramite_id,
         revision=publicacion.revision,
@@ -1638,7 +1661,8 @@ async def publicar_ficha_pendiente(ficha: FichaDeposito) -> FichaPendientePublic
     description=(
         "El userscript lee aquí la ficha a rellenar, su `tramite_id` y la "
         "`revision` vigente. El 404 significa que no es elegible para "
-        "autorelleno: la ranura está vacía o venció la ventana de 1 hora. "
+        "autorelleno: la ranura está vacía, venció la ventana o ya se observó "
+        "un ítem pendiente de confirmación. "
         "Una ficha retenida fuera de esa ventana se consulta por "
         "`GET /tramite`. Solo se sirve desde la máquina donde corre la app "
         "(loopback); si hay token configurado, exige el header "
@@ -1658,6 +1682,10 @@ async def leer_ficha_pendiente() -> FichaPendienteLeida:
             detail="Sin ficha pendiente: la ranura está vacía o venció la retención.",
         )
     if not estado.autofill_habil:
+        if estado.item_pendiente is not None:
+            raise HTTPException(
+                status_code=404, detail="Ya hay un ítem archivado pendiente de confirmación."
+            )
         raise HTTPException(
             status_code=404,
             detail=(
@@ -1681,7 +1709,8 @@ async def leer_ficha_pendiente() -> FichaPendienteLeida:
     summary="Leer el trámite retenido (ficha canónica, revisión y depósito)",
     description=(
         "Devuelve la ficha canónica vigente, su `revision`, la "
-        "`inconsistencia` pendiente y el `deposito` confirmado, si existe. "
+        "`inconsistencia` pendiente, el `item_pendiente` observado y el "
+        "`deposito` confirmado, si existe. "
         "Sigue disponible después de vencer el autorelleno (hasta la "
         "retención del trámite, 24 horas por defecto). La SPA lo usa para "
         "refrescar antes del papeleo y el userscript para construir el "
@@ -1715,6 +1744,7 @@ async def leer_tramite() -> TramiteLeido:
         tramite_id=estado.tramite_id,
         revision=estado.revision,
         inconsistencia=inconsistencia,
+        item_pendiente=ItemPendienteAPI(**estado.item_pendiente) if estado.item_pendiente else None,
         deposito=deposito,
         publicada_en=estado.publicada_en,
         autofill_hasta=estado.autofill_hasta,
@@ -1801,7 +1831,8 @@ async def leer_deposito_reportado() -> DepositoRecibido:
         "El userscript lo llama cuando la página del ítem contradice la "
         "ficha canónica (título o autores distintos). La marca bloquea el "
         "papeleo hasta una conciliación. Exige el `tramite_id`, el handle, "
-        "la `revision_esperada` y al menos un motivo. Una revisión obsoleta "
+        "la `revision_esperada` y al menos un motivo. Antes de la primera "
+        "confirmación necesita la hora original del clic en Depositar. Una revisión obsoleta "
         "devuelve 409 y no cambia nada. Solo se sirve desde la máquina "
         "donde corre la app (loopback); si hay token configurado, exige el "
         f"header '{CABECERA_TOKEN_BUZON}'."
@@ -1810,17 +1841,23 @@ async def leer_deposito_reportado() -> DepositoRecibido:
         403: {"description": "Petición desde otro equipo o sin token válido"},
         404: {"description": "Sin trámite retenido"},
         409: {"description": "Trámite, revisión o handle no coinciden"},
-        422: {"description": "Sin motivos válidos"},
+        422: {"description": "Motivos u hora del depósito ausentes o inválidos"},
     },
     dependencies=[Depends(verificar_acceso_local)],
 )
 async def marcar_inconsistencia(datos: InconsistenciaRequest) -> None:
+    try:
+        if datos.timestamp is not None:
+            _parsear_timestamp(datos.timestamp)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail="Hora del depósito inválida.") from e
     try:
         _BUZON.marcar_inconsistencia(
             tramite_id=datos.tramite_id,
             handle=datos.handle,
             revision_esperada=datos.revision_esperada,
             motivos=datos.motivos,
+            timestamp=datos.timestamp,
         )
     except SinFichaVigente as e:
         raise HTTPException(status_code=404, detail=str(e)) from e

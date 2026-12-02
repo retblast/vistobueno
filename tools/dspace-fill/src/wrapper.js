@@ -476,12 +476,11 @@
 	}
 
 	function _pintarPanel(candidato, tramite, envio) {
-		const deposito = tramite.deposito;
-		if (deposito && deposito.tramite_id === tramite.tramite_id) {
-			// Una corrección conserva el ítem archivado y la hora original.
-			// El operador vuelve a confirmar la revisión que está viendo.
-			envio = deposito.handle === candidato.handle
-				? { tramite_id: tramite.tramite_id, revision: tramite.revision, timestamp: deposito.timestamp }
+		const item = tramite.deposito || tramite.item_pendiente;
+		if (item) {
+			// El ítem observado conserva la hora original mientras se corrige la ficha.
+			envio = item.handle === candidato.handle
+				? { tramite_id: tramite.tramite_id, revision: tramite.revision, timestamp: item.timestamp }
 				: null;
 		}
 		const revision = envio && envio.tramite_id === tramite.tramite_id ? envio.revision : null;
@@ -498,9 +497,9 @@
 			alConfirmar: function () {
 				_confirmar(candidato, tramite, envio);
 			},
-			alMarcarInconsistencia: evaluacion.motivos.length
+			alMarcarInconsistencia: evaluacion.motivos.length && envio && envio.timestamp
 				? function () {
-						_reportarInconsistencia(candidato, tramite, evaluacion.motivos);
+					_reportarInconsistencia(candidato, tramite, evaluacion.motivos, envio);
 					}
 				: null,
 		});
@@ -567,7 +566,7 @@
 		);
 	}
 
-	function _reportarInconsistencia(candidato, tramite, motivos) {
+	function _reportarInconsistencia(candidato, tramite, motivos, envio) {
 		pedir(
 			"/ficha-pendiente/inconsistencia",
 			"POST",
@@ -576,6 +575,7 @@
 				handle: candidato.handle,
 				motivos: motivos,
 				revision_esperada: tramite.revision,
+				timestamp: envio && envio.tramite_id === tramite.tramite_id ? envio.timestamp : null,
 			},
 			function (respuesta) {
 				if (respuesta.status === 204 || respuesta.status === 200) {

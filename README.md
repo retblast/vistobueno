@@ -321,7 +321,8 @@ El flujo completo es:
    **retención** del trámite completo (`VISTOBUENO_TTL_TRAMITE_SEG`).
    Antes de publicar, VistoBueno verifica que la firma y el Modelo B estén
    listos. Durante la retención del trámite, puede volver a abrir la ficha
-   del mismo DOCX en la misma pestaña para continuar.
+   del mismo DOCX en el mismo navegador para continuar. Si el buzón
+   conserva un ítem archivado, reemplazarlo exige una confirmación.
 4. En la pestaña de DSpace, el botón del userscript rellena el formulario
    oficial con los metadatos de la ficha. El resumen y las palabras clave
    en español y en inglés van en filas repetidas, cada una con su selector

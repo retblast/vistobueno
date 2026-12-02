@@ -626,7 +626,7 @@ el servidor: el servidor no consulta DSpace.
 
 | Endpoint | Método | Quién llama | Qué hace |
 |----------|--------|-------------|----------|
-| `/ficha-pendiente` | `POST` (201) | la SPA | Publica la ficha completada y devuelve `{tramite_id, revision, autofill_hasta, retenido_hasta, vence_en}`; reemplaza la anterior |
+| `/ficha-pendiente` | `POST` (201) | la SPA | Publica la ficha. Si el trámite vigente tiene un ítem archivado, requiere `reemplazar_tramite_id` en la consulta |
 | `/ficha-pendiente` | `GET` → `{ficha, tramite_id, revision, …}` | el userscript | Lee la ficha a rellenar; `404` si la ranura está vacía o venció la ventana de autorelleno |
 | `/tramite` | `GET` → `{ficha, tramite_id, revision, inconsistencia, deposito, …}` | la SPA y el userscript | Lee el trámite retenido completo, aunque el autorelleno ya venció |
 | `/deposito` | `POST` (204) | el userscript (tras el clic del operador) | Confirma el depósito archivado: `{tramite_id, handle, titulo_observado, autores_observados?, timestamp, revision_esperada, atestacion}` |
@@ -653,9 +653,17 @@ por compatibilidad. La SPA muestra la ficha y la revisión de la misma
 respuesta. Si la revisión cambia antes de aceptar el depósito, pide
 revisar la ficha actualizada. Una conciliación de otro trámite devuelve
 409 aunque coincida el número de revisión.
-Al reconfirmar una revisión corregida, el userscript relee el ítem y la hora
-original del depósito retenido. El servidor rechaza una reconfirmación de
-otro handle o con una hora distinta.
+Si se reporta una inconsistencia antes de la primera confirmación,
+`GET /tramite` devuelve `item_pendiente` con el handle y la hora original
+del clic. El trámite deja de ofrecer autorrelleno. La conciliación
+conserva el ítem y su hora, y la confirmación sigue siendo explícita.
+Al confirmar una ficha corregida, el servidor exige el handle y la hora
+retenidos.
+
+Si ya hay un ítem observado o confirmado, publicar devuelve 409 con
+`detail.codigo = "tramite_protegido"`, `tramite_id` y `handle`.
+El operador puede autorizar el reemplazo con el identificador indicado.
+El API devuelve 409 si ese trámite ya cambió.
 
 ### Confirmación explícita del depósito
 

@@ -3,6 +3,7 @@ import {
   CAMPOS_EXTRAIDOS,
   CAMPOS_MANUALES,
   CAMPO_ORCID_ASESOR,
+  TramiteProtegidoError,
   autoresDe,
   conciliarFicha,
   construirCuerpoConstancia,
@@ -30,9 +31,9 @@ const INTERVALO_SONDEO_MS = 3000
 // Solo guarda la identidad del trámite, nunca la ficha ni los datos del autor.
 const CLAVE_TRAMITE = 'vb-tramite'
 
-function tramiteGuardado(hashArchivo) {
+function leerReferencia(tipo, hashArchivo) {
   try {
-    const guardado = JSON.parse(window.sessionStorage.getItem(CLAVE_TRAMITE))
+    const guardado = JSON.parse(window[tipo].getItem(CLAVE_TRAMITE))
     return hashArchivo && guardado?.hashArchivo === hashArchivo &&
       typeof guardado.tramiteId === 'string' ? guardado.tramiteId : ''
   } catch {
@@ -40,15 +41,21 @@ function tramiteGuardado(hashArchivo) {
   }
 }
 
-function guardarTramite(hashArchivo, tramiteId) {
-  try {
-    if (hashArchivo && tramiteId) {
-      window.sessionStorage.setItem(CLAVE_TRAMITE, JSON.stringify({ hashArchivo, tramiteId }))
-    } else if (tramiteGuardado(hashArchivo)) {
-      window.sessionStorage.removeItem(CLAVE_TRAMITE)
+function tramiteGuardado(hashArchivo) {
+  return leerReferencia('localStorage', hashArchivo) || leerReferencia('sessionStorage', hashArchivo)
+}
+
+function guardarTramite(hashArchivo, tramiteId, borrarId = '') {
+  for (const tipo of ['localStorage', 'sessionStorage']) {
+    try {
+      if (hashArchivo && tramiteId) {
+        window[tipo].setItem(CLAVE_TRAMITE, JSON.stringify({ hashArchivo, tramiteId }))
+      } else if (borrarId && leerReferencia(tipo, hashArchivo) === borrarId) {
+        window[tipo].removeItem(CLAVE_TRAMITE)
+      }
+    } catch {
+      // El trámite sigue disponible mientras esta pantalla esté abierta.
     }
-  } catch {
-    // El trámite sigue disponible mientras esta pantalla esté abierta.
   }
 }
 
@@ -75,6 +82,7 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
   const [tramiteId, setTramiteId] = useState('')
   const [tramiteMostrado, setTramiteMostrado] = useState(null)
   const [motivo, setMotivo] = useState('')
+  const [reemplazo, setReemplazo] = useState(null)
   const timerRef = useRef(null)
   // Reporte ya rechazado por el operador (handle + timestamp). El buzón es
   // "última gana": sin esta marca la app volvería a mostrar el mismo reporte
@@ -116,16 +124,17 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
   // La ficha, la revisión y el depósito vienen de la misma lectura canónica.
   const mostrarTramite = useCallback((tramite) => {
     const deposito = tramite.deposito
+    const item = deposito ?? tramite.item_pendiente
     setTramiteMostrado(tramite)
     setEditada(false)
     setFicha(tramite.ficha)
     setTramiteId(tramite.tramite_id)
-    setHandle(deposito?.handle ?? '')
+    setHandle(item?.handle ?? '')
     setTituloRecibido(deposito?.titulo_observado ?? deposito?.titulo ?? null)
-    setTimestamp(deposito?.timestamp ?? '')
-    if (deposito && tramite.inconsistencia) {
+    setTimestamp(item?.timestamp ?? '')
+    if (item && tramite.inconsistencia) {
       setFase('inconsistente')
-    } else if (deposito && !tramite.confirmacion_vigente) {
+    } else if (item && !tramite.confirmacion_vigente) {
       setFase('reconfirmando')
     } else {
       setFase(deposito ? 'recibido' : 'esperando')
@@ -138,7 +147,7 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
     leerTramite(apiUrl, tokenBuzon, tramiteAnterior).then((tramite) => {
       if (!activo) return
       if (!tramite) {
-        guardarTramite(hashArchivo, '')
+        guardarTramite(hashArchivo, '', tramiteAnterior)
         setFase('edicion')
         return
       }
@@ -164,22 +173,22 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
         if (!tramite) {
           setError('El trámite ya no está disponible. Compruebe el estado del ítem en DSpace antes de publicar otra ficha.')
           limpiarEstadoDeposito()
-          guardarTramite(hashArchivo, '')
+          guardarTramite(hashArchivo, '', tramiteId)
           setTramiteId('')
           setFase('edicion')
           return
         }
         setError(null)
         const deposito = tramite.deposito
-        if (!deposito) return
+        if (!deposito && !tramite.item_pendiente) return
         // Reporte ya rechazado por el operador: seguir esperando en silencio.
         const rechazado = rechazadoRef.current
         if (
           rechazado &&
           rechazado.tramiteId === tramiteId &&
           rechazado.revision === tramite.revision &&
-          rechazado.handle === deposito.handle &&
-          rechazado.timestamp === deposito.timestamp
+          rechazado.handle === deposito?.handle &&
+          rechazado.timestamp === deposito?.timestamp
         ) {
           return
         }
@@ -201,30 +210,32 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
     }
   }, [apiUrl, fase, hashArchivo, limpiarEstadoDeposito, mostrarTramite, tokenBuzon, tramiteId])
 
-  const preparar = async () => {
+  const preparar = async (reemplazarId = '') => {
     if (faltantes.length > 0 || bloqueada) return
     setOcupado(true)
     setError(null)
     setAviso(null)
+    setReemplazo(null)
     try {
       const anterior = tramiteGuardado(hashArchivo)
-      if (anterior) {
+      if (anterior && !reemplazarId) {
         const tramite = await leerTramite(apiUrl, tokenBuzon, anterior)
-        if (tramite?.deposito && rechazadoRef.current?.tramiteId !== anterior) {
+        if ((tramite?.deposito || tramite?.item_pendiente) && rechazadoRef.current?.tramiteId !== anterior) {
           mostrarTramite(tramite)
           setAviso('Se recuperó el depósito de este documento.')
           return
         }
       }
       await verificarPapeleo(apiUrl)
-      const publicado = await publicarFicha(apiUrl, ficha, tokenBuzon)
+      const publicado = await publicarFicha(apiUrl, ficha, tokenBuzon, reemplazarId)
       guardarTramite(hashArchivo, publicado.tramite_id)
       limpiarEstadoDeposito()
       setTramiteId(publicado.tramite_id)
       setFase('esperando')
       setAviso('Ficha publicada en el buzón. El userscript ya puede leerla.')
     } catch (e) {
-      setError(e.message)
+      if (e instanceof TramiteProtegidoError) setReemplazo(e)
+      else setError(e.message)
     } finally {
       setOcupado(false)
     }
@@ -551,19 +562,29 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
       <div className="card">
         <h3 className="subtitulo">Preparar depósito</h3>
         <p className="intro">
-          Publica la ficha en el buzón para que el userscript la lea. Preparar otro depósito
-          reemplaza el trámite anterior.
+          Publica la ficha en el buzón para que el userscript la lea.
         </p>
         <div className="acciones-form">
           <button
             type="button"
             className="btn-validar"
-            onClick={preparar}
+            onClick={() => preparar()}
             disabled={bloqueada || faltantes.length > 0}
           >
             {fase === 'esperando' ? 'Esperando el depósito…' : 'Preparar depósito'}
           </button>
         </div>
+        {reemplazo && (
+          <div className="aviso warn" role="alert">
+            <strong>Hay un ítem archivado asociado al trámite vigente.</strong>
+            <p>Ítem: <code>{reemplazo.handle}</code>. Si reemplaza el trámite, se pierde el acceso
+              a su papeleo en VistoBueno. Termine ese trámite antes de continuar si aún lo necesita.</p>
+            <button type="button" className="btn-secundario"
+              onClick={() => preparar(reemplazo.tramiteId)}
+              disabled={bloqueada || faltantes.length > 0}>Reemplazar trámite y preparar depósito</button>
+            <button type="button" className="btn-secundario" onClick={() => setReemplazo(null)}>Cancelar</button>
+          </div>
+        )}
         {fase === 'restaurando' && !error && <p role="status">Recuperando el trámite publicado…</p>}
         {fase === 'esperando' && (
           <div className="ficha-espera" role="status" aria-live="polite">
@@ -585,7 +606,9 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
       {/* ── Depósito reportado y papeleo ───────────────── */}
       {fase === 'reconfirmando' && (
         <div className="card" role="status">
-          <h3 className="subtitulo">Esperando la reconfirmación</h3>
+          <h3 className="subtitulo">
+            {tramiteMostrado?.deposito ? 'Esperando la reconfirmación' : 'Esperando la confirmación del ítem'}
+          </h3>
           <p>Abra el mismo ítem en DSpace y pulse «Confirmar depósito archivado» en el userscript.</p>
           <p>Handle del ítem: <code>{handle}</code></p>
         </div>
@@ -653,7 +676,7 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
                 {tramiteMostrado.inconsistencia.motivos.map((motivo) => <li key={motivo}>{motivo}</li>)}
               </ul>
               <button type="button" className="btn-secundario" onClick={abrirCorreccion}>
-                Corregir ficha confirmada
+                {tramiteMostrado.deposito ? 'Corregir ficha confirmada' : 'Corregir ficha del ítem'}
               </button>
             </div>
           )}

@@ -248,6 +248,7 @@ test("un título distinto bloquea la confirmación y ofrece reportar la inconsis
 	assert.strictEqual(marcas[0].cuerpo.tramite_id, "tramite-1");
 	assert.strictEqual(marcas[0].cuerpo.handle, HANDLE);
 	assert.strictEqual(marcas[0].cuerpo.revision_esperada, 0);
+	assert.strictEqual(marcas[0].cuerpo.timestamp, enviarValido().timestamp);
 	assert.ok(marcas[0].cuerpo.motivos.length > 0);
 	assert.strictEqual(posteos(peticiones, "/deposito").length, 0);
 });
@@ -355,6 +356,28 @@ test("un ítem confirmado conserva la hora original al reconfirmar la revisión 
 	assert.strictEqual(confirmacion.cuerpo.handle, HANDLE);
 	assert.strictEqual(confirmacion.cuerpo.revision_esperada, 1);
 	assert.strictEqual(confirmacion.cuerpo.timestamp, "2026-11-16T10:00:00");
+});
+
+test("un ítem conciliado antes de confirmar usa la hora retenida", async () => {
+	const timestamp = "2026-11-16T10:00:00";
+	const { ventana, peticiones } = montarItem({
+		respuestas: {
+			"GET /tramite": {
+				status: 200,
+				body: tramiteVigente({ revision: 1, item_pendiente: { handle: HANDLE, timestamp } }),
+			},
+			"POST /deposito": { status: 204, body: "" },
+		},
+	});
+	await dormir(400);
+	const boton = ventana.document.getElementById("vb-confirmar");
+	assert.ok(boton && !boton.disabled);
+	boton.click();
+	await dormir(200);
+	const [confirmacion] = posteos(peticiones, "/deposito");
+	assert.strictEqual(confirmacion.cuerpo.handle, HANDLE);
+	assert.strictEqual(confirmacion.cuerpo.revision_esperada, 1);
+	assert.strictEqual(confirmacion.cuerpo.timestamp, timestamp);
 });
 
 test("el estado del protocolo 1 se descarta: no se migra", async () => {

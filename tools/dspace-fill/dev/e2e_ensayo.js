@@ -394,6 +394,14 @@ async function leerFichaBuzon() {
 		"el mock no sirvió el botón de ficha con dos autores"
 	);
 	docDos.getElementById("btn-publicar-ficha-dos").click();
+	const reemplazar = docDos.getElementById("btn-reemplazar-ficha");
+	await esperar(() => !reemplazar.hidden, 5000, "el buzón no protegió el depósito anterior");
+	const retenido = await (await fetch(API + "/deposito")).json();
+	if (retenido.tramite_id !== deposito.tramite_id) {
+		throw new Error("❌ se reemplazó el depósito antes de autorizarlo");
+	}
+	reemplazar.click();
+	console.log("  ✅ el trámite archivado solo se reemplaza tras una autorización explícita");
 	// El trámite de dos autores es un trámite NUEVO: el clic en
 	// Depositar solo lleva hora si el envío en curso es el de este
 	// trámite (US-07). Se guarda el tramite_id para esperar el registro

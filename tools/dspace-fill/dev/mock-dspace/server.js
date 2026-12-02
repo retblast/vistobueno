@@ -100,7 +100,7 @@ const servidor = http.createServer(function (solicitud, respuesta) {
 		const url = solicitud.url.split("?")[0];
 
 		if (url.startsWith("/api-proxy/")) {
-			proxyApi(respuesta, solicitud.method, "/" + url.slice("/api-proxy/".length), cuerpo);
+			proxyApi(respuesta, solicitud.method, solicitud.url.slice("/api-proxy".length), cuerpo);
 			return;
 		}
 		// Página de ítem: la ruta real de DSpace es /items/<uuid>.

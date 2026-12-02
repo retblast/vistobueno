@@ -63,6 +63,7 @@ function instalarApi({
   venceEn = new Date(Date.now() - 60_000).toISOString(),
   firmaLista = true,
   alterarTramite = (tramite) => tramite,
+  archivado = null,
 } = {}) {
   const llamadas = []
   let publicaciones = 0
@@ -85,6 +86,11 @@ function instalarApi({
       return { ok: true }
     }
     if (ruta.includes('/ficha-pendiente')) {
+      if (archivado && !ruta.includes(`reemplazar_tramite_id=${archivado}`)) {
+        return { ok: false, status: 409, json: async () => ({
+          detail: { codigo: 'tramite_protegido', tramite_id: archivado, handle: HANDLE },
+        }) }
+      }
       const indice = Math.min(publicaciones, tramites.length - 1)
       const tramiteId = tramites[indice]
       publicaciones += 1
@@ -338,6 +344,7 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
     expect(screen.getByRole('button', { name: /Preparar depósito/i })).toBeDisabled()
     expect(campoPorAutor(container, 'matricula')).toBeDisabled()
     unmount()
+    window.sessionStorage.clear()
     const recuperada = render(<FichaDeposito {...props} />)
     await screen.findByRole('button', { name: /Aceptar depósito/i })
     expect(screen.queryByText(/Papeleo/i)).toBeNull()
@@ -354,6 +361,38 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
     fireEvent.click(screen.getByRole('button', { name: /Preparar depósito/i }))
     await screen.findByText(/complete la firma y el Modelo B/i)
     expect(llamadas.some(({ url }) => url === '/ficha-pendiente')).toBe(false)
+  })
+
+  it('exige una acción explícita antes de reemplazar un ítem archivado', async () => {
+    const llamadas = instalarApi({ archivado: 'tramite-anterior' })
+    const { container } = render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={() => {}} />)
+    completarDatosOperador(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Preparar depósito' }))
+    const reemplazar = await screen.findByRole('button', { name: 'Reemplazar trámite y preparar depósito' })
+    expect(llamadas.filter(({ url }) => url.includes('/ficha-pendiente'))).toHaveLength(1)
+    fireEvent.click(reemplazar)
+    await screen.findByText(/Ficha publicada en el buzón/)
+    expect(llamadas.some(({ url }) => url === '/ficha-pendiente?reemplazar_tramite_id=tramite-anterior')).toBe(true)
+  })
+
+  it('corrige el ítem observado antes de la primera confirmación', async () => {
+    const llamadas = instalarApi({
+      alterarTramite: (tramite) => ({
+        ...tramite, item_pendiente: { handle: HANDLE, timestamp: TIMESTAMP },
+        inconsistencia: tramite.revision === 0 ? { motivos: ['Título distinto'] } : null,
+      }),
+    })
+    const { container } = render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={() => {}} />)
+    completarDatosOperador(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Preparar depósito' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Corregir ficha del ítem' }))
+    fireEvent.change(screen.getByLabelText('Motivo de la corrección'), { target: { value: 'Título revisado' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar corrección' }))
+    await screen.findByRole('heading', { name: 'Esperando la confirmación del ítem' })
+    expect(screen.queryByText(/adjunte el archivo/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Papeleo' })).toBeNull()
+    const llamada = llamadas.find(({ url }) => url.endsWith('/reconciliar'))
+    expect(JSON.parse(llamada.opciones.body)).toMatchObject({ handle: HANDLE, revision_esperada: 0 })
   })
 
   it('pide revisar otra vez si la revisión cambia antes de aceptar', async () => {

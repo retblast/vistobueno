@@ -247,12 +247,26 @@ export const cabecerasBuzon = (token, extra = {}) => ({
 
 // Publica la ficha editada en el buzón (POST /ficha-pendiente, 201).
 // Devuelve el trámite y su vencimiento: ambos identifican esta ficha.
-export const publicarFicha = async (apiUrl, ficha, token = '') => {
-  const res = await fetch(`${apiUrl}/ficha-pendiente`, {
+export class TramiteProtegidoError extends Error {
+  constructor(detalle) {
+    super(detalle.mensaje)
+    this.tramiteId = detalle.tramite_id
+    this.handle = detalle.handle
+  }
+}
+
+export const publicarFicha = async (apiUrl, ficha, token = '', reemplazar = '') => {
+  const consulta = reemplazar ? `?${new URLSearchParams({ reemplazar_tramite_id: reemplazar })}` : ''
+  const res = await fetch(`${apiUrl}/ficha-pendiente${consulta}`, {
     method: 'POST',
     headers: cabecerasBuzon(token, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(ficha),
   })
+  if (res.status === 409) {
+    const detalle = (await res.json().catch(() => null))?.detail
+    if (detalle?.codigo === 'tramite_protegido') throw new TramiteProtegidoError(detalle)
+    throw new Error(typeof detalle === 'string' ? detalle : 'El trámite vigente cambió.')
+  }
   if (!res.ok) {
     const detalle = await detalleDe(res)
     throw new Error(detalle ?? `El servidor rechazó la ficha (HTTP ${res.status}).`)

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VistoBueno — rellenador del formulario de depósito UNT
 // @namespace    vistobueno
-// @version      1.3.1
+// @version      1.3.2
 // @description  Pre-llena el formulario oficial de depósito de DSpace (repositorio UNT) con la ficha de VistoBueno, registra el momento del clic en Depositar y pide al operador que confirme el ítem archivado. Protocolo 2: el archivo solo se registra con atestación explícita. Ver docs/CONTRATO_API.md.
 // @match        https://repositorio.unitru.edu.pe/*
 // @run-at       document-idle
@@ -1826,12 +1826,11 @@ if (typeof module !== "undefined" && module.exports) {
 	}
 
 	function _pintarPanel(candidato, tramite, envio) {
-		const deposito = tramite.deposito;
-		if (deposito && deposito.tramite_id === tramite.tramite_id) {
-			// Una corrección conserva el ítem archivado y la hora original.
-			// El operador vuelve a confirmar la revisión que está viendo.
-			envio = deposito.handle === candidato.handle
-				? { tramite_id: tramite.tramite_id, revision: tramite.revision, timestamp: deposito.timestamp }
+		const item = tramite.deposito || tramite.item_pendiente;
+		if (item) {
+			// El ítem observado conserva la hora original mientras se corrige la ficha.
+			envio = item.handle === candidato.handle
+				? { tramite_id: tramite.tramite_id, revision: tramite.revision, timestamp: item.timestamp }
 				: null;
 		}
 		const revision = envio && envio.tramite_id === tramite.tramite_id ? envio.revision : null;
@@ -1848,9 +1847,9 @@ if (typeof module !== "undefined" && module.exports) {
 			alConfirmar: function () {
 				_confirmar(candidato, tramite, envio);
 			},
-			alMarcarInconsistencia: evaluacion.motivos.length
+			alMarcarInconsistencia: evaluacion.motivos.length && envio && envio.timestamp
 				? function () {
-						_reportarInconsistencia(candidato, tramite, evaluacion.motivos);
+					_reportarInconsistencia(candidato, tramite, evaluacion.motivos, envio);
 					}
 				: null,
 		});
@@ -1917,7 +1916,7 @@ if (typeof module !== "undefined" && module.exports) {
 		);
 	}
 
-	function _reportarInconsistencia(candidato, tramite, motivos) {
+	function _reportarInconsistencia(candidato, tramite, motivos, envio) {
 		pedir(
 			"/ficha-pendiente/inconsistencia",
 			"POST",
@@ -1926,6 +1925,7 @@ if (typeof module !== "undefined" && module.exports) {
 				handle: candidato.handle,
 				motivos: motivos,
 				revision_esperada: tramite.revision,
+				timestamp: envio && envio.tramite_id === tramite.tramite_id ? envio.timestamp : null,
 			},
 			function (respuesta) {
 				if (respuesta.status === 204 || respuesta.status === 200) {

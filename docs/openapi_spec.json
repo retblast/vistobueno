@@ -71,9 +71,71 @@
       }
     },
     "/ficha-pendiente": {
+      "post": {
+        "summary": "Publicar la ficha completada en el buzón",
+        "description": "La SPA publica la ficha (extraídos + manuales) para que el userscript de depósito la lea desde el navegador del operador. Cada publicación crea un trámite nuevo. Si hay un ítem archivado en el trámite retenido, la solicitud debe autorizar su reemplazo. El buzón tiene UNA ranura ('última gana'). La ficha es elegible para autorelleno durante `autofill_hasta` (1 hora por defecto); el trámite completo se retiene hasta `retenido_hasta` (24 horas por defecto) para confirmaciones tardías y papeleo. Solo se sirve desde la máquina donde corre la app (loopback); si hay token configurado, exige el header 'X-VistoBueno-Token'.",
+        "operationId": "publicar_ficha_pendiente_ficha_pendiente_post",
+        "parameters": [
+          {
+            "name": "reemplazar_tramite_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reemplazar Tramite Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FichaDeposito"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaPendientePublicada"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Petición desde otro equipo o sin token válido"
+          },
+          "409": {
+            "description": "El trámite archivado requiere autorización para reemplazarlo"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "summary": "Leer la ficha elegible para autorelleno",
-        "description": "El userscript lee aquí la ficha a rellenar, su `tramite_id` y la `revision` vigente. El 404 significa que no es elegible para autorelleno: la ranura está vacía o venció la ventana de 1 hora. Una ficha retenida fuera de esa ventana se consulta por `GET /tramite`. Solo se sirve desde la máquina donde corre la app (loopback); si hay token configurado, exige el header 'X-VistoBueno-Token'.",
+        "description": "El userscript lee aquí la ficha a rellenar, su `tramite_id` y la `revision` vigente. El 404 significa que no es elegible para autorelleno: la ranura está vacía, venció la ventana o ya se observó un ítem pendiente de confirmación. Una ficha retenida fuera de esa ventana se consulta por `GET /tramite`. Solo se sirve desde la máquina donde corre la app (loopback); si hay token configurado, exige el header 'X-VistoBueno-Token'.",
         "operationId": "leer_ficha_pendiente_ficha_pendiente_get",
         "responses": {
           "200": {
@@ -93,52 +155,12 @@
             "description": "Sin ficha elegible para autorelleno"
           }
         }
-      },
-      "post": {
-        "summary": "Publicar la ficha completada en el buzón",
-        "description": "La SPA publica la ficha (extraídos + manuales) para que el userscript de depósito la lea desde el navegador del operador. Cada publicación crea un `tramite_id` y una `revision` nuevos, y descarta el depósito anterior, aunque el título sea el mismo. El buzón tiene UNA ranura ('última gana'). La ficha es elegible para autorelleno durante `autofill_hasta` (1 hora por defecto); el trámite completo se retiene hasta `retenido_hasta` (24 horas por defecto) para confirmaciones tardías y papeleo. Solo se sirve desde la máquina donde corre la app (loopback); si hay token configurado, exige el header 'X-VistoBueno-Token'.",
-        "operationId": "publicar_ficha_pendiente_ficha_pendiente_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FichaDeposito"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FichaPendientePublicada"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Petición desde otro equipo o sin token válido"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/tramite": {
       "get": {
         "summary": "Leer el trámite retenido (ficha canónica, revisión y depósito)",
-        "description": "Devuelve la ficha canónica vigente, su `revision`, la `inconsistencia` pendiente y el `deposito` confirmado, si existe. Sigue disponible después de vencer el autorelleno (hasta la retención del trámite, 24 horas por defecto). La SPA lo usa para refrescar antes del papeleo y el userscript para construir el panel de confirmación con la revisión vigente. Solo se sirve desde la máquina donde corre la app (loopback); si hay token configurado, exige el header 'X-VistoBueno-Token'.",
+        "description": "Devuelve la ficha canónica vigente, su `revision`, la `inconsistencia` pendiente, el `item_pendiente` observado y el `deposito` confirmado, si existe. Sigue disponible después de vencer el autorelleno (hasta la retención del trámite, 24 horas por defecto). La SPA lo usa para refrescar antes del papeleo y el userscript para construir el panel de confirmación con la revisión vigente. Solo se sirve desde la máquina donde corre la app (loopback); si hay token configurado, exige el header 'X-VistoBueno-Token'.",
         "operationId": "leer_tramite_tramite_get",
         "responses": {
           "200": {
@@ -220,7 +242,7 @@
     "/ficha-pendiente/inconsistencia": {
       "post": {
         "summary": "Marcar una inconsistencia entre el ítem y la ficha",
-        "description": "El userscript lo llama cuando la página del ítem contradice la ficha canónica (título o autores distintos). La marca bloquea el papeleo hasta una conciliación. Exige el `tramite_id`, el handle, la `revision_esperada` y al menos un motivo. Una revisión obsoleta devuelve 409 y no cambia nada. Solo se sirve desde la máquina donde corre la app (loopback); si hay token configurado, exige el header 'X-VistoBueno-Token'.",
+        "description": "El userscript lo llama cuando la página del ítem contradice la ficha canónica (título o autores distintos). La marca bloquea el papeleo hasta una conciliación. Exige el `tramite_id`, el handle, la `revision_esperada` y al menos un motivo. Antes de la primera confirmación necesita la hora original del clic en Depositar. Una revisión obsoleta devuelve 409 y no cambia nada. Solo se sirve desde la máquina donde corre la app (loopback); si hay token configurado, exige el header 'X-VistoBueno-Token'.",
         "operationId": "marcar_inconsistencia_ficha_pendiente_inconsistencia_post",
         "requestBody": {
           "content": {
@@ -246,7 +268,7 @@
             "description": "Trámite, revisión o handle no coinciden"
           },
           "422": {
-            "description": "Sin motivos válidos"
+            "description": "Motivos u hora del depósito ausentes o inválidos"
           }
         }
       }
@@ -1403,6 +1425,18 @@
             "title": "Motivos",
             "description": "Motivos legibles; al menos uno"
           },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp",
+            "description": "Hora original del clic en Depositar, si está disponible"
+          },
           "revision_esperada": {
             "type": "integer",
             "minimum": 0.0,
@@ -1420,6 +1454,25 @@
         ],
         "title": "InconsistenciaRequest",
         "description": "Cuerpo de POST /ficha-pendiente/inconsistencia (v1.14.0)."
+      },
+      "ItemPendienteAPI": {
+        "properties": {
+          "handle": {
+            "type": "string",
+            "title": "Handle"
+          },
+          "timestamp": {
+            "type": "string",
+            "title": "Timestamp"
+          }
+        },
+        "type": "object",
+        "required": [
+          "handle",
+          "timestamp"
+        ],
+        "title": "ItemPendienteAPI",
+        "description": "Ítem observado que todavía requiere confirmación explícita."
       },
       "MetadatosValidacion": {
         "properties": {
@@ -1857,6 +1910,17 @@
               }
             ],
             "description": "Confirmación de depósito, si existe"
+          },
+          "item_pendiente": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemPendienteAPI"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ítem observado antes de la primera confirmación"
           },
           "publicada_en": {
             "type": "string",
