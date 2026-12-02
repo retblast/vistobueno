@@ -640,7 +640,8 @@ class TestBuzonEndpoints:
         )
         assert CLIENTE.get("/tramite").json()["tramite_id"] == segundo
 
-    def test_reintento_del_mismo_tramite_preserva_la_confirmacion(self):
+    def test_reintento_del_mismo_tramite_preserva_la_confirmacion(self, monkeypatch):
+        monkeypatch.setenv("VISTOBUENO_FIRMA", "Responsable de prueba")
         tramite_id = _publicar_ficha().json()["tramite_id"]
         assert _publicar_deposito(tramite_id).status_code == 204
         original = CLIENTE.get("/deposito").json()
@@ -650,6 +651,11 @@ class TestBuzonEndpoints:
         assert CLIENTE.post("/deposito", json=otro).status_code == 409
         assert CLIENTE.post("/deposito", json=otra_hora).status_code == 422
         assert CLIENTE.get("/deposito").json() == original
+        misma_uri = _cuerpo_deposito(tramite_id, handle=HANDLE + "/")
+        assert CLIENTE.post("/deposito", json=misma_uri).status_code == 204
+        assert CLIENTE.get("/deposito").json() == original
+        solicitud = {**_solicitud_papeleo(tramite_id), "handle": HANDLE + "/"}
+        assert CLIENTE.post("/fila-registro", json=solicitud).status_code == 200
 
     def test_dos_confirmaciones_concurrentes_solo_archivan_un_item(self):
         tramite_id = _publicar_ficha().json()["tramite_id"]
@@ -818,7 +824,7 @@ class TestConciliacion:
         tramite_id = _publicar_ficha().json()["tramite_id"]
         marca = {
             "tramite_id": tramite_id,
-            "handle": HANDLE,
+            "handle": HANDLE + "/",
             "motivos": ["Título distinto"],
             "revision_esperada": 0,
         }
@@ -844,8 +850,10 @@ class TestConciliacion:
             "motivo": "Título revisado",
         }
         assert CLIENTE.post("/ficha-pendiente/reconciliar", json=correccion).status_code == 409
-        correccion["handle"] = HANDLE
-        assert CLIENTE.post("/ficha-pendiente/reconciliar", json=correccion).status_code == 200
+        correccion["handle"] = HANDLE + "/"
+        conciliada = CLIENTE.post("/ficha-pendiente/reconciliar", json=correccion)
+        assert conciliada.status_code == 200
+        assert conciliada.json()["handle"] == HANDLE
         corregido = CLIENTE.get("/tramite").json()
         assert corregido["item_pendiente"] == estado["item_pendiente"]
         assert corregido["inconsistencia"] is None

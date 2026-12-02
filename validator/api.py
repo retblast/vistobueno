@@ -1908,7 +1908,7 @@ async def reconciliar_ficha(datos: ReconciliarRequest) -> ReconciliacionResponse
     return ReconciliacionResponse(
         tramite_id=estado.tramite_id,
         revision=estado.revision,
-        handle=datos.handle,
+        handle=datos.handle.removesuffix("/"),
         confirmacion_vigente=estado.confirmacion_vigente,
         deposito=deposito,
     )
@@ -1970,7 +1970,7 @@ def _verificar_tramite_depositado(solicitud: FilaRegistroRequest) -> EstadoTrami
                 "Vuelve a preparar la ficha."
             ),
         )
-    if deposito.get("handle") != solicitud.handle:
+    if deposito.get("handle") != solicitud.handle.removesuffix("/"):
         raise HTTPException(
             status_code=409,
             detail=(

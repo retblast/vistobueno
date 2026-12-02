@@ -154,6 +154,12 @@ def _validar_hora_deposito(valor: object) -> str:
     return hora
 
 
+def _validar_handle(valor: object) -> str:
+    if not isinstance(valor, str) or not HANDLE_RE.fullmatch(valor):
+        raise HandleInvalido("El handle no tiene la forma institucional esperada.")
+    return valor.removesuffix("/")
+
+
 def _normalizar(texto: str) -> str:
     """Minúsculas, sin acentos y con espacios colapsados."""
     if not isinstance(texto, str):
@@ -408,9 +414,7 @@ class Buzon:
             if self._inconsistencia is not None:
                 raise RevisionNoCoincide("Concilia la inconsistencia antes de confirmar el ítem.")
 
-            handle = datos.get("handle")
-            if not isinstance(handle, str) or not HANDLE_RE.match(handle):
-                raise HandleInvalido("El handle no tiene la forma institucional esperada.")
+            handle = _validar_handle(datos.get("handle"))
             timestamp = _validar_hora_deposito(datos.get("timestamp"))
             item = self._deposito or self._item_pendiente
             if item is not None:
@@ -522,8 +526,7 @@ class Buzon:
                     "La revisión esperada no es la vigente: otra corrección cambió "
                     "la ficha mientras tanto. Vuelve a leer el trámite."
                 )
-            if not isinstance(handle, str) or not HANDLE_RE.match(handle):
-                raise HandleInvalido("El handle no tiene la forma institucional esperada.")
+            handle = _validar_handle(handle)
             if not isinstance(motivo, str) or not motivo.strip():
                 raise ConfirmacionInvalida(
                     "La conciliación exige un motivo revisado por el operador."
@@ -567,8 +570,7 @@ class Buzon:
                 raise RevisionNoCoincide(
                     "La revisión esperada no es la vigente: vuelve a leer el trámite."
                 )
-            if not isinstance(handle, str) or not HANDLE_RE.match(handle):
-                raise HandleInvalido("El handle no tiene la forma institucional esperada.")
+            handle = _validar_handle(handle)
             item = self._deposito or self._item_pendiente
             if item is not None and item["handle"] != handle:
                 raise HandleNoCoincide("La inconsistencia apunta a otro ítem archivado.")

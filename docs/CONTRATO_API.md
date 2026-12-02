@@ -661,7 +661,8 @@ conserva el ítem y su hora, y la confirmación sigue siendo explícita.
 Al confirmar una ficha corregida, el servidor exige el handle y la hora
 retenidos. La misma revisión admite un reintento con el mismo handle y
 hora. El servidor conserva la confirmación original y rechaza reintentos
-con otro handle o con otra hora.
+con otro handle o con otra hora. La API conserva el handle en su forma
+canónica, sin la barra final.
 
 Si ya hay un ítem observado o confirmado, publicar devuelve 409 con
 `detail.codigo = "tramite_protegido"`, `tramite_id` y `handle`.
