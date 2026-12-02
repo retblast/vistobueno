@@ -630,7 +630,7 @@ el servidor: el servidor no consulta DSpace.
 | `/ficha-pendiente` | `GET` → `{ficha, tramite_id, revision, …}` | el userscript | Lee la ficha a rellenar; `404` si la ranura está vacía o venció la ventana de autorelleno |
 | `/tramite` | `GET` → `{ficha, tramite_id, revision, inconsistencia, deposito, …}` | la SPA y el userscript | Lee el trámite retenido completo, aunque el autorelleno ya venció |
 | `/deposito` | `POST` (204) | el userscript (tras el clic del operador) | Confirma el depósito archivado: `{tramite_id, handle, titulo_observado, autores_observados?, timestamp, revision_esperada, atestacion}` |
-| `/deposito` | `GET` → `DepositoRecibido` | la SPA | Lee la confirmación; `404` si no hay o venció la retención |
+| `/deposito` | `GET` → `DepositoRecibido` | clientes del buzón | Lee la confirmación; `404` si no hay o venció la retención |
 | `/ficha-pendiente/inconsistencia` | `POST` (204) | el userscript | Marca una divergencia entre el ítem y la ficha; bloquea el papeleo hasta conciliar |
 | `/ficha-pendiente/reconciliar` | `POST` → `ReconciliacionResponse` | la SPA | Reemplaza la ficha canónica por una corrección revisada; incrementa la revisión |
 
@@ -647,11 +647,12 @@ borra nada**: la ficha canónica, la identidad del trámite, la evidencia
 de depósito y la confirmación siguen disponibles en `GET /tramite` hasta
 que vence la retención. Solo se corta la ventana de relleno.
 
-La SPA usa `retenido_hasta` durante la espera del depósito. `vence_en`
-conserva el mismo valor que `autofill_hasta` por compatibilidad.
-Al recuperar un trámite, la SPA comprueba su identificador antes de usar
-la ficha de `GET /tramite`. Una conciliación de otro trámite devuelve 409
-aunque coincida el número de revisión.
+La SPA consulta `GET /tramite` durante la espera. El servidor aplica
+`retenido_hasta`. `vence_en` conserva el mismo valor que `autofill_hasta`
+por compatibilidad. La SPA muestra la ficha y la revisión de la misma
+respuesta. Si la revisión cambia antes de aceptar el depósito, pide
+revisar la ficha actualizada. Una conciliación de otro trámite devuelve
+409 aunque coincida el número de revisión.
 Al reconfirmar una revisión corregida, el userscript relee el ítem y la hora
 original del depósito retenido. El servidor rechaza una reconfirmación de
 otro handle o con una hora distinta.

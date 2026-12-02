@@ -17,7 +17,6 @@ import {
   listaDe,
   planDeDescargas,
   publicarFicha,
-  sondearDeposito,
   tituloCoincide,
   tituloDe,
   valorDe,
@@ -74,8 +73,7 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
   const [filas, setFilas] = useState([])
   const [copiado, setCopiado] = useState(false)
   const [tramiteId, setTramiteId] = useState('')
-  const [venceEn, setVenceEn] = useState('')
-  const [confirmado, setConfirmado] = useState(null)
+  const [tramiteMostrado, setTramiteMostrado] = useState(null)
   const [motivo, setMotivo] = useState('')
   const timerRef = useRef(null)
   // Reporte ya rechazado por el operador (handle + timestamp). El buzón es
@@ -115,6 +113,25 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
     setEditada(true)
   }, [])
 
+  // La ficha, la revisión y el depósito vienen de la misma lectura canónica.
+  const mostrarTramite = useCallback((tramite) => {
+    const deposito = tramite.deposito
+    setTramiteMostrado(tramite)
+    setEditada(false)
+    setFicha(tramite.ficha)
+    setTramiteId(tramite.tramite_id)
+    setHandle(deposito?.handle ?? '')
+    setTituloRecibido(deposito?.titulo_observado ?? deposito?.titulo ?? null)
+    setTimestamp(deposito?.timestamp ?? '')
+    if (deposito && tramite.inconsistencia) {
+      setFase('inconsistente')
+    } else if (deposito && !tramite.confirmacion_vigente) {
+      setFase('reconfirmando')
+    } else {
+      setFase(deposito ? 'recibido' : 'esperando')
+    }
+  }, [])
+
   useEffect(() => {
     if (!tramiteAnterior) return undefined
     let activo = true
@@ -125,67 +142,50 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
         setFase('edicion')
         return
       }
-      setFicha(tramite.ficha)
-      setTramiteId(tramite.tramite_id)
-      setVenceEn(tramite.retenido_hasta)
-      setFase('esperando')
+      mostrarTramite(tramite)
       setAviso('Se recuperó el trámite publicado para este documento.')
     }).catch((e) => {
       if (activo) setError(e.message)
     })
     return () => { activo = false }
-  }, [apiUrl, hashArchivo, tokenBuzon, tramiteAnterior])
+  }, [apiUrl, hashArchivo, mostrarTramite, tokenBuzon, tramiteAnterior])
 
   // Sondeo del buzón mientras el panel de espera está abierto.
   useEffect(() => {
-    if (fase !== 'esperando') return undefined
-    if (!tramiteId || !venceEn) {
-      setError('El trámite publicado no tiene identidad válida. Vuelve a preparar el depósito.')
-      setFase('edicion')
-      return undefined
-    }
+    if (fase !== 'esperando' && fase !== 'reconfirmando') return undefined
     let vivo = true
     let sondeando = false
-    const esperado = tramiteId
-    const limite = venceEn
     const sondear = async () => {
       if (sondeando) return
       sondeando = true
       try {
-        const resultado = await sondearDeposito(apiUrl, tokenBuzon, {
-          tramiteId: esperado,
-          venceEn: limite,
-        })
+        const tramite = await leerTramite(apiUrl, tokenBuzon, tramiteId)
         if (!vivo) return
-        if (resultado.estado === 'expirado') {
-          setError(resultado.mensaje)
+        if (!tramite) {
+          setError('El trámite ya no está disponible. Compruebe el estado del ítem en DSpace antes de publicar otra ficha.')
           limpiarEstadoDeposito()
           guardarTramite(hashArchivo, '')
           setTramiteId('')
-          setVenceEn('')
           setFase('edicion')
           return
         }
-        if (resultado.estado === 'error' || resultado.estado === 'invalido') {
-          setError(resultado.mensaje)
-          return
-        }
         setError(null)
-        if (resultado.estado === 'esperando' || resultado.estado === 'ajeno') return
+        const deposito = tramite.deposito
+        if (!deposito) return
         // Reporte ya rechazado por el operador: seguir esperando en silencio.
         const rechazado = rechazadoRef.current
         if (
           rechazado &&
-          rechazado.tramiteId === resultado.tramiteId &&
-          rechazado.handle === resultado.handle &&
-          rechazado.timestamp === resultado.timestamp
+          rechazado.tramiteId === tramiteId &&
+          rechazado.revision === tramite.revision &&
+          rechazado.handle === deposito.handle &&
+          rechazado.timestamp === deposito.timestamp
         ) {
           return
         }
-        setHandle(resultado.handle || '')
-        setTituloRecibido(resultado.titulo ?? null)
-        setTimestamp(resultado.timestamp || '')
-        setFase('recibido')
+        if (fase !== 'reconfirmando' || tramite.inconsistencia || tramite.confirmacion_vigente) {
+          mostrarTramite(tramite)
+        }
       } catch (e) {
         if (!vivo) return
         setError(`No se pudo consultar el buzón: ${e.message}`)
@@ -199,7 +199,7 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
       vivo = false
       if (timerRef.current) clearInterval(timerRef.current)
     }
-  }, [apiUrl, fase, hashArchivo, limpiarEstadoDeposito, tokenBuzon, tramiteId, venceEn])
+  }, [apiUrl, fase, hashArchivo, limpiarEstadoDeposito, mostrarTramite, tokenBuzon, tramiteId])
 
   const preparar = async () => {
     if (faltantes.length > 0 || bloqueada) return
@@ -211,11 +211,7 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
       if (anterior) {
         const tramite = await leerTramite(apiUrl, tokenBuzon, anterior)
         if (tramite?.deposito && rechazadoRef.current?.tramiteId !== anterior) {
-          setEditada(false)
-          setFicha(tramite.ficha)
-          setTramiteId(tramite.tramite_id)
-          setVenceEn(tramite.retenido_hasta)
-          setFase('esperando')
+          mostrarTramite(tramite)
           setAviso('Se recuperó el depósito de este documento.')
           return
         }
@@ -225,7 +221,6 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
       guardarTramite(hashArchivo, publicado.tramite_id)
       limpiarEstadoDeposito()
       setTramiteId(publicado.tramite_id)
-      setVenceEn(publicado.retenido_hasta)
       setFase('esperando')
       setAviso('Ficha publicada en el buzón. El userscript ya puede leerla.')
     } catch (e) {
@@ -239,7 +234,6 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
     setFase('edicion')
     limpiarEstadoDeposito()
     setTramiteId('')
-    setVenceEn('')
     setAviso('Se canceló la espera. Puede volver al reporte y abrir esta ficha para retomar el trámite.')
   }
 
@@ -250,18 +244,22 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
   )
 
   const aceptar = async () => {
-    if (fase !== 'recibido' || !tramiteId || ocupado) return
+    if (fase !== 'recibido' || !tramiteMostrado || ocupado) return
     setOcupado(true)
     setError(null)
     try {
       const tramite = await leerTramite(apiUrl, tokenBuzon, tramiteId)
-      if (!tramite?.confirmacion_vigente || tramite.inconsistencia ||
-          tramite.deposito?.handle !== handle || tramite.deposito?.timestamp !== timestamp) {
-        throw new Error('La confirmación cambió. Revise el ítem en DSpace y vuelva a abrir la ficha desde el reporte.')
+      if (!tramite) {
+        throw new Error('El trámite ya no está disponible. Vuelva al reporte y compruebe el ítem en DSpace.')
       }
-      setEditada(false)
-      setFicha(tramite.ficha)
-      setConfirmado(tramite)
+      if (!tramite.confirmacion_vigente || tramite.inconsistencia ||
+          tramite.revision !== tramiteMostrado.revision ||
+          tramite.deposito?.revision_confirmada !== tramiteMostrado.deposito?.revision_confirmada ||
+          tramite.deposito?.handle !== handle || tramite.deposito?.timestamp !== timestamp) {
+        mostrarTramite(tramite)
+        setAviso('El trámite cambió. Revise los datos actualizados antes de continuar.')
+        return
+      }
       setFase('listo')
       setAviso('Depósito aceptado. Ya puede descargar la constancia y la fila del registro.')
     } catch (e) {
@@ -272,7 +270,7 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
   }
 
   const guardarCorreccion = async () => {
-    if (ocupado || !confirmado || !motivo.trim() || faltantes.length) return
+    if (ocupado || !tramiteMostrado || !motivo.trim() || faltantes.length) return
     setOcupado(true)
     setError(null)
     try {
@@ -281,14 +279,13 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
         handle,
         ficha,
         motivo: motivo.trim(),
-        revision_esperada: confirmado.revision,
+        revision_esperada: tramiteMostrado.revision,
       })
-      limpiarEstadoDeposito()
-      setConfirmado(null)
+      setFilas([])
       setEditada(false)
       setMotivo('')
-      setFase('esperando')
-      setAviso('Corrección guardada. Abra el mismo ítem en DSpace y confirme de nuevo desde el userscript.')
+      setFase('reconfirmando')
+      setAviso('Corrección guardada.')
     } catch (e) {
       setError(e.message)
     } finally {
@@ -297,16 +294,24 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
   }
 
   const cancelarCorreccion = () => {
-    setFicha(confirmado.ficha)
+    setFicha(tramiteMostrado.ficha)
     setMotivo('')
     setEditada(false)
     setError(null)
-    setFase('listo')
+    setFase(tramiteMostrado.inconsistencia ? 'inconsistente' : 'listo')
+  }
+
+  const abrirCorreccion = () => {
+    setFilas([])
+    setCopiado(false)
+    setAviso(null)
+    setError(null)
+    setFase('correccion')
   }
 
   const rechazar = () => {
     setFase('edicion')
-    rechazadoRef.current = { tramiteId, handle, timestamp }
+    rechazadoRef.current = { tramiteId, handle, timestamp, revision: tramiteMostrado.revision }
     setHandle('')
     setTituloRecibido(null)
     setTimestamp('')
@@ -578,6 +583,13 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
       </div>
 
       {/* ── Depósito reportado y papeleo ───────────────── */}
+      {fase === 'reconfirmando' && (
+        <div className="card" role="status">
+          <h3 className="subtitulo">Esperando la reconfirmación</h3>
+          <p>Abra el mismo ítem en DSpace y pulse «Confirmar depósito archivado» en el userscript.</p>
+          <p>Handle del ítem: <code>{handle}</code></p>
+        </div>
+      )}
       {fase === 'correccion' && (
         <div className="card">
           <h3 className="subtitulo">Corregir ficha del depósito</h3>
@@ -593,7 +605,7 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
           </div>
         </div>
       )}
-      {(fase === 'recibido' || fase === 'listo') && (
+      {(fase === 'recibido' || fase === 'listo' || fase === 'inconsistente') && (
         <div className="card">
           <h3 className="subtitulo">Depósito reportado</h3>
           {!tituloCoincideConFicha && fase === 'recibido' && (
@@ -634,6 +646,17 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
               <button type="button" className="btn-secundario" onClick={rechazar} disabled={ocupado}>Rechazar y volver</button>
             </div>
           )}
+          {fase === 'inconsistente' && (
+            <div className="aviso warn" role="alert">
+              <strong>El ítem archivado y la ficha tienen diferencias.</strong>
+              <ul>
+                {tramiteMostrado.inconsistencia.motivos.map((motivo) => <li key={motivo}>{motivo}</li>)}
+              </ul>
+              <button type="button" className="btn-secundario" onClick={abrirCorreccion}>
+                Corregir ficha confirmada
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -645,12 +668,7 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
             XLSX oficial de la biblioteca no se escribe desde la app: pegue o copie la fila.
           </p>
           <button type="button" className="btn-secundario" disabled={ocupado}
-            onClick={() => {
-              setFilas([])
-              setAviso(null)
-              setError(null)
-              setFase('correccion')
-            }}>Corregir ficha confirmada</button>
+            onClick={abrirCorreccion}>Corregir ficha confirmada</button>
           <div className="ficha-descargas">
             {plan.constancias.map(({ indice, autor }) => (
               <button

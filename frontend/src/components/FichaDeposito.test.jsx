@@ -8,13 +8,14 @@
 // componente: solo existían tests de las funciones puras de `ficha.js`.
 //
 // Estos tests fijan ese flujo con una API simulada que responde como la
-// real (buzón de una ranura, 404 mientras no hay depósito, 204 al
-// publicar, papeleo al final). Cada paso del checklist de la Actividad 15
+// real (buzón de una ranura, ficha retenida, publicación y papeleo).
+// Cada paso del checklist de la Actividad 15
 // queda cubierto y reproducible en CI.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 import FichaDeposito from './FichaDeposito.jsx'
+import { establecerValor } from '../ficha'
 
 const HANDLE = 'https://hdl.handle.net/123456/1'
 const TIMESTAMP = '2026-11-04T10:30:00-05:00'
@@ -54,13 +55,14 @@ const REPORTE_VERDE = {
 }
 
 // Instala una API simulada. `deposito` controla lo que responde el buzón:
-// null = todavía no hay depósito (404), objeto = reporte del userscript.
+// null = todavía no hay depósito, objeto = reporte del userscript.
 // `tramites` enumera las identidades que devuelve cada publicación.
 function instalarApi({
   deposito = null,
   tramites = ['tramite-1'],
   venceEn = new Date(Date.now() - 60_000).toISOString(),
   firmaLista = true,
+  alterarTramite = (tramite) => tramite,
 } = {}) {
   const llamadas = []
   let publicaciones = 0
@@ -96,32 +98,20 @@ function instalarApi({
         headers: new Headers(),
       }
     }
-    if (ruta === '/deposito' || ruta === '/tramite') {
+    if (ruta === '/tramite') {
       const indice = Math.max(0, publicaciones - 1)
       const tramiteId = tramites[Math.min(indice, tramites.length - 1)]
       const respuesta = typeof deposito === 'function' ? deposito({ indice, tramiteId }) : deposito
-      if (ruta === '/tramite' && fichaPublicada) {
-        return {
-          ok: true,
-          json: async () => ({
-            tramite_id: tramiteId, ficha: fichaPublicada, retenido_hasta: retenidoHasta,
-            deposito: respuesta, confirmacion_vigente: vigente, revision,
-          }),
-        }
-      }
-      if (!respuesta) {
+      if (!fichaPublicada) {
         return { ok: false, status: 404, json: async () => null, headers: new Headers() }
-      }
-      const cuerpo = {
-        tramite_id: tramiteId,
-        confirmacion_vigente: vigente,
-        ...respuesta,
       }
       return {
         ok: true,
-        status: 200,
-        json: async () => cuerpo,
-        headers: new Headers(),
+        json: async () => alterarTramite({
+          tramite_id: tramiteId, ficha: fichaPublicada, retenido_hasta: retenidoHasta,
+          deposito: respuesta ? { tramite_id: tramiteId, revision_confirmada: 0, ...respuesta } : null,
+          confirmacion_vigente: Boolean(respuesta) && vigente, revision,
+        }),
       }
     }
     if (ruta.includes('/constancia')) {
@@ -315,7 +305,7 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
     fireEvent.click(screen.getByRole('button', { name: /Preparar depósito/i }))
 
     await waitFor(() =>
-      expect(llamadas.some((c) => c.url.includes('/deposito'))).toBe(true)
+      expect(llamadas.some((c) => c.url === '/tramite')).toBe(true)
     )
     expect(screen.queryByRole('button', { name: /Aceptar depósito/i })).toBeNull()
   })
@@ -366,11 +356,66 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
     expect(llamadas.some(({ url }) => url === '/ficha-pendiente')).toBe(false)
   })
 
+  it('pide revisar otra vez si la revisión cambia antes de aceptar', async () => {
+    let corregida = false
+    instalarApi({
+      deposito: { handle: HANDLE, titulo: 'Estrategias ludicas para la motricidad', timestamp: TIMESTAMP },
+      alterarTramite: (tramite) => corregida ? {
+        ...tramite,
+        revision: 1,
+        deposito: { ...tramite.deposito, revision_confirmada: 1 },
+        ficha: establecerValor(tramite.ficha, 'matricula', ['20339999']),
+      } : tramite,
+    })
+    const { container } = render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={() => {}} />)
+    completarDatosOperador(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Preparar depósito' }))
+    const aceptar = await screen.findByRole('button', { name: 'Aceptar depósito' })
+    expect(campoPorAutor(container, 'matricula')).toHaveValue('20261234')
+    corregida = true
+    fireEvent.click(aceptar)
+    await screen.findByText(/Revise los datos actualizados/)
+    expect(campoPorAutor(container, 'matricula')).toHaveValue('20339999')
+    expect(screen.queryByRole('heading', { name: 'Papeleo' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Aceptar depósito' }))
+    await screen.findByRole('heading', { name: 'Papeleo' })
+  })
+
+  it('permite corregir una inconsistencia del ítem archivado antes de aceptar', async () => {
+    let reportada = false
+    const llamadas = instalarApi({
+      deposito: { handle: HANDLE, titulo: 'Estrategias ludicas para la motricidad', timestamp: TIMESTAMP },
+      alterarTramite: (tramite) => reportada && tramite.revision === 0 ? {
+        ...tramite, inconsistencia: { motivos: ['Título distinto'], revision: 0 },
+      } : tramite,
+    })
+    const { container } = render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={() => {}} />)
+    completarDatosOperador(container)
+    fireEvent.click(screen.getByRole('button', { name: 'Preparar depósito' }))
+    const aceptar = await screen.findByRole('button', { name: 'Aceptar depósito' })
+    reportada = true
+    fireEvent.click(aceptar)
+    await screen.findByText('Título distinto')
+    expect(screen.queryByRole('button', { name: 'Aceptar depósito' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Corregir ficha confirmada' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar corrección' }))
+    expect(screen.getByText('Título distinto')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Papeleo' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Corregir ficha confirmada' }))
+    fireEvent.change(screen.getByLabelText('Motivo de la corrección'), { target: { value: 'Título revisado' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar corrección' }))
+    await screen.findByRole('heading', { name: 'Esperando la reconfirmación' })
+    const solicitud = llamadas.find(({ url }) => url.endsWith('/reconciliar'))
+    expect(JSON.parse(solicitud.opciones.body)).toMatchObject({ handle: HANDLE, revision_esperada: 0 })
+    expect(screen.queryByRole('heading', { name: 'Papeleo' })).toBeNull()
+  })
+
   it('reconcilia una corrección sobre la revisión aceptada y espera reconfirmación', async () => {
     const llamadas = instalarApi({
       deposito: { handle: HANDLE, titulo: 'Estrategias ludicas para la motricidad', timestamp: TIMESTAMP },
     })
-    const { container } = render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={() => {}} />)
+    const props = { data: REPORTE_VERDE, apiUrl: '', hashArchivo: 'archivo-1', onBack: () => {} }
+    const { container, unmount } = render(<FichaDeposito {...props} />)
     completarDatosOperador(container)
     fireEvent.click(screen.getByRole('button', { name: /Preparar depósito/i }))
     fireEvent.click(await screen.findByRole('button', { name: /Aceptar depósito/i }))
@@ -385,6 +430,13 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
     expect(cuerpo.ficha.manuales.find(({ campo }) => campo === 'matricula').valor).toEqual(['20261235'])
     expect(screen.queryByRole('button', { name: /Aceptar depósito/i })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Papeleo' })).toBeNull()
+    expect(screen.getByText(/Abra el mismo ítem en DSpace/)).toBeTruthy()
+    expect(screen.queryByText(/adjunte el archivo/)).toBeNull()
+    unmount()
+    render(<FichaDeposito {...props} />)
+    await screen.findByRole('heading', { name: 'Esperando la reconfirmación' })
+    expect(screen.getByText(/Abra el mismo ítem en DSpace/)).toBeTruthy()
+    expect(screen.queryByText(/adjunte el archivo/)).toBeNull()
   })
 
   it('descarga la constancia del autor y la fila del registro', async () => {

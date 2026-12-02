@@ -236,6 +236,9 @@ Para corregir una ficha ya aceptada, pulse **«Corregir ficha confirmada»**,
 edite los datos y escriba el motivo. Guarde la corrección y confirme el
 mismo ítem desde el userscript 1.3.1 o posterior. Acepte la nueva
 confirmación en VistoBueno para generar el papeleo con la ficha corregida.
+Si la ficha muestra diferencias con el ítem archivado, use el mismo botón
+de corrección desde ese aviso. Mientras VistoBueno espera la reconfirmación,
+abra el ítem ya archivado desde DSpace.
 
 **Esperado:** un `.docx` con el Modelo B y **ningún** MERGEFIELD sin
 reemplazar (el texto se ve como texto plano, no como campos de Word).

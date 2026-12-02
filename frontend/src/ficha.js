@@ -155,59 +155,6 @@ export const timestampEsValido = (iso) => {
   return !Number.isNaN(momento.getTime())
 }
 
-// Resultado del sondeo del buzón.
-// 404 = todavía no hay depósito (NO es un error: se sigue esperando en silencio).
-// Un depósito de otro trámite se ignora. Uno vencido o incompleto no habilita
-// el papeleo.
-export const interpretarSondeo = (status, cuerpo, tramite = {}) => {
-  const tramiteId = tramite.tramiteId ?? ''
-  const venceEn = tramite.venceEn ?? ''
-  const fin = venceEn ? new Date(venceEn).getTime() : Number.NaN
-  if (!venceEn || Number.isNaN(fin)) {
-    return {
-      estado: 'invalido',
-      mensaje: 'El servidor no devolvió un vencimiento válido para este trámite.',
-    }
-  }
-  if (fin <= Date.now()) {
-    return {
-      estado: 'expirado',
-      mensaje: 'El trámite de la ficha expiró. Vuelve a preparar el depósito.',
-    }
-  }
-  if (status === 404) return { estado: 'esperando' }
-  if (status >= 200 && status < 300) {
-    const tramiteRecibido = cuerpo?.tramite_id ?? ''
-    if (!tramiteId || tramiteRecibido !== tramiteId) {
-      return {
-        estado: 'ajeno',
-        mensaje: 'El depósito pertenece a otro trámite y se ignoró.',
-      }
-    }
-    if (cuerpo?.confirmacion_vigente === false) return { estado: 'esperando' }
-    if (!cuerpo?.handle || !timestampEsValido(cuerpo?.timestamp)) {
-      return {
-        estado: 'invalido',
-        mensaje: 'El depósito no tiene handle o timestamp válido; no se habilitó el papeleo.',
-      }
-    }
-    return {
-      estado: 'recibido',
-      tramiteId: tramiteRecibido,
-      handle: cuerpo.handle,
-      titulo: cuerpo.titulo_observado ?? cuerpo.titulo ?? null,
-      timestamp: cuerpo.timestamp,
-    }
-  }
-  const detalle = cuerpo?.detail ?? cuerpo?.message
-  return {
-    estado: 'error',
-    mensaje: detalle
-      ? `El servidor respondió HTTP ${status}: ${detalle}`
-      : `El servidor respondió HTTP ${status} al consultar el buzón.`,
-  }
-}
-
 // Comprobación de los datos que el servidor exige (contrato v1.7): título,
 // autores y las listas alineadas por autor. Es una ayuda de pantalla; la
 // respuesta 422 del backend sigue siendo la autoridad.
@@ -334,11 +281,20 @@ export const verificarPapeleo = async (apiUrl) => {
 }
 
 export const leerTramite = async (apiUrl, token, tramiteId) => {
-  const res = await fetch(`${apiUrl}/tramite`, { headers: cabecerasBuzon(token) })
+  const res = await fetch(`${apiUrl}/tramite`, {
+    headers: cabecerasBuzon(token),
+    cache: 'no-store',
+  })
   if (res.status === 404) return null
   if (!res.ok) throw new Error('No se pudo recuperar el trámite. Vuelva al reporte e inténtelo de nuevo.')
   const tramite = await res.json()
-  return tramite?.tramite_id === tramiteId ? tramite : null
+  if (tramite?.tramite_id !== tramiteId) return null
+  const deposito = tramite.deposito
+  if (deposito && (deposito.tramite_id !== tramiteId || !deposito.handle ||
+      !timestampEsValido(deposito.timestamp))) {
+    throw new Error('La confirmación devuelta no es válida para este trámite.')
+  }
+  return tramite
 }
 
 export const conciliarFicha = async (apiUrl, token, correccion) => {
@@ -350,18 +306,6 @@ export const conciliarFicha = async (apiUrl, token, correccion) => {
   if (!res.ok) {
     throw new Error(await detalleDe(res) ?? 'No se pudo conciliar la ficha.')
   }
-}
-
-// Sondeo del buzón (GET /deposito): 404 = aún no hay depósito.
-export const sondearDeposito = async (apiUrl, token = '', tramite = {}) => {
-  const res = await fetch(`${apiUrl}/deposito`, { headers: cabecerasBuzon(token) })
-  let cuerpo = null
-  try {
-    cuerpo = await res.json()
-  } catch {
-    cuerpo = null
-  }
-  return interpretarSondeo(res.status, cuerpo, tramite)
 }
 
 const nombreDeDescarga = (res, porDefecto) => {
