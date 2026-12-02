@@ -42,7 +42,7 @@ el formulario oficial es quien construye todas las peticiones.
 1. subir .docx → POST /validar → semáforo
    ROJO → reporte + prompts IA. Fin.
    VERDE → ficha editable en pantalla
-2. ficha: 7 campos extraídos del DOCX + 4 manuales del operador
+2. ficha: 11 campos extraídos del DOCX + 4 manuales del operador
    [Preparar depósito] → POST /ficha-pendiente (buzón: 1 ranura, TTL 1h)
 3. DSpace, cualquier pestaña: userscript (compuertas: ficha fresca +
    colección de tesis) → auto-rellena el formulario → selecciona
@@ -119,12 +119,20 @@ La ficha nunca los carga: la colección destino los decide.
 | Autores | `dc.contributor.author` (lista) |
 | Asesor | `dc.contributor.advisor` |
 | Resumen | `dc.description.abstract` |
+| Resumen en inglés | `dc.description.abstract.en` |
 | Palabras clave | `dc.subject` (lista) |
+| Palabras clave en inglés | `dc.subject.en` (lista) |
+| Índice de contenidos | `dc.description.tableofcontents` (una línea por entrada) |
 | Año de emisión | `dc.date.issued` (detección nueva) |
 | Escuela | columna ESCUELAS del registro (no es campo del formulario) |
 
 `renati.juror` es opcional y depende de la viabilidad de extraer los
 nombres del jurado de la sección de firmas (pedido abierto al motor).
+
+El resumen y las palabras clave en español y en inglés van en el MISMO
+campo de DSpace: el formulario oficial repite la fila y cada fila lleva su
+propio selector de idioma (`spa` o `eng`). El userscript fija el idioma de
+cada fila solo cuando el selector está vacío.
 
 ### 4.3 Ficha: manuales del operador
 
@@ -289,7 +297,7 @@ variables de entorno y colección destino (ver `DSPACE_API.md` §7).
 | Tarea | Dueño |
 |-------|-------|
 | Contrato v1.7.0 + buzón + `POST /constancia` + tests | Int1 |
-| Motor: 7 extracciones + viabilidad de jurado | Int3 |
+| Motor: 11 extracciones + viabilidad de jurado | Int3 |
 | UI: ficha, manuales, Preparar, panel de espera, TSV, localStorage | Int2 |
 | Userscript + shim + mock-dspace + tests | Int1 |
 | README de operación + LICENSE + filas de AGENTS.md (con aprobación) | Int1 |

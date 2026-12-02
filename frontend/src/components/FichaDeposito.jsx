@@ -331,7 +331,7 @@ function FichaDeposito({ data, apiUrl, onBack }) {
         <h3 className="subtitulo">Datos extraídos del documento</h3>
         <p className="intro">El motor detectó estos valores: corríjolos si hace falta.</p>
         <div className="ficha-campos">
-          {CAMPOS_EXTRAIDOS.map(({ campo, etiqueta, tipo }) => {
+          {CAMPOS_EXTRAIDOS.map(({ campo, etiqueta, tipo, filas }) => {
             const valor = valorDe(ficha, campo)
             const detectado = ficha?.extraidos?.find((c) => c.campo === campo)?.detectado
             const id = `extraido-${campo}`
@@ -345,7 +345,7 @@ function FichaDeposito({ data, apiUrl, onBack }) {
                 {tipo === 'area' ? (
                   <textarea
                     id={id}
-                    rows={4}
+                    rows={filas ?? 4}
                     value={texto}
                     onChange={(e) => editar(campo, e.target.value)}
                     disabled={fase === 'esperando'}

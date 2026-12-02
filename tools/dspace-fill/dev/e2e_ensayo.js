@@ -113,6 +113,17 @@ function migrarLocalStorage(origen, destino) {
 	}
 }
 
+async function leerFichaBuzon() {
+	// La ficha que el API publicó (la extraída del DOC bueno): el ensayo
+	// compara contra ella, no contra valores escritos a mano.
+	const respuesta = await fetch(API + "/ficha-pendiente");
+	if (!respuesta.ok) {
+		throw new Error("❌ el buzón no devolvió la ficha (HTTP " + respuesta.status + ")");
+	}
+	const sobre = await respuesta.json();
+	return sobre.ficha || {};
+}
+
 (async () => {
 	// --- 1. Formulario: auto-relleno ---
 	const dom = await nuevaPagina("/mock/submit");
@@ -132,6 +143,69 @@ function migrarLocalStorage(origen, destino) {
 	const derechos = (doc.getElementById("dc_rights") || {}).value;
 	const orcidAsesor = doc.querySelector('input[name="renati.advisor.orcid"]').value;
 
+	// Campos con idioma por fila (resumen, palabras clave) y el índice.
+	const idiomaDe = (el) => {
+		const fila = el.closest(".form-row");
+		const select = fila ? fila.querySelector("div.col-xs-2 select") : null;
+		return select ? select.value : "";
+	};
+	const filasResumen = Array.from(doc.querySelectorAll('textarea[name="dc.description.abstract"]'));
+	const textosResumen = filasResumen.map((el) => el.value);
+	const idiomasResumen = filasResumen.map(idiomaDe);
+	const filasPalabras = Array.from(doc.querySelectorAll('input[name="dc.subject"]'));
+	const palabras = filasPalabras.map((el) => el.value);
+	const idiomasPalabras = filasPalabras.map(idiomaDe);
+	const campoIndice = doc.querySelector('textarea[name="dc.description.tableofcontents"]');
+	const indice = campoIndice ? campoIndice.value : "";
+	const idiomaTitulo = idiomaDe(doc.querySelector('input[name="dc.title"]'));
+	const idiomaDelIndice = idiomaDe(campoIndice);
+
+	// Lo esperado sale de la ficha del buzón: el resumen y las palabras
+	// clave pueden venir solo en español o en ambos idiomas.
+	const ficha = await leerFichaBuzon();
+	const valorDe = (campo) => {
+		const item = (ficha.extraidos || []).find((e) => e.campo === campo);
+		return item ? item.valor : null;
+	};
+	const resumenEs = valorDe("dc.description.abstract");
+	const resumenEn = valorDe("dc.description.abstract.en");
+	// Las palabras clave pueden venir como lista o como texto con un valor
+	// por línea (así vuelve si el operador las editó en la pantalla).
+	const comoLista = (valor) => {
+		if (Array.isArray(valor)) return valor;
+		if (typeof valor === "string" && valor.trim()) {
+			return valor
+				.split("\n")
+				.map((v) => v.trim())
+				.filter(Boolean);
+		}
+		return [];
+	};
+	const palabrasEs = comoLista(valorDe("dc.subject"));
+	const palabrasEn = comoLista(valorDe("dc.subject.en"));
+	const indiceEsperado = valorDe("dc.description.tableofcontents");
+
+	const resumenEsperado = [];
+	const idiomasResumenEsperados = [];
+	if (resumenEs) {
+		resumenEsperado.push(String(resumenEs).trim());
+		idiomasResumenEsperados.push("spa");
+	}
+	if (resumenEn) {
+		resumenEsperado.push(String(resumenEn).trim());
+		idiomasResumenEsperados.push("eng");
+	}
+	const palabrasEsperadas = palabrasEs.concat(palabrasEn);
+	const idiomasPalabrasEsperados = palabrasEs
+		.map(function () {
+			return "spa";
+		})
+		.concat(
+			palabrasEn.map(function () {
+				return "eng";
+			})
+		);
+
 	const espera = {
 		titulo: "Estrategias lúdicas",
 		autor: "Ana María Pérez García",
@@ -146,10 +220,21 @@ function migrarLocalStorage(origen, destino) {
 	if (dniValor !== espera.dniValor) fallas.push("DNI (número)");
 	if (derechos !== espera.derechos) fallas.push("Acceso abierto (fix dc.rights)");
 	if (orcidAsesor !== "0000-0002-1694-233X") fallas.push("ORCID del asesor");
+	if (idiomaTitulo !== "spa") fallas.push("idioma del título");
+	if (textosResumen.join("␟") !== resumenEsperado.join("␟")) fallas.push("resumen");
+	if (idiomasResumen.join(",") !== idiomasResumenEsperados.join(",")) fallas.push("idiomas del resumen");
+	if (palabras.join("␟") !== palabrasEsperadas.join("␟")) fallas.push("palabras clave");
+	if (idiomasPalabras.join(",") !== idiomasPalabrasEsperados.join(",")) {
+		fallas.push("idiomas de las palabras clave");
+	}
+	if (indice !== String(indiceEsperado || "").trim()) fallas.push("índice de contenidos");
+	if (idiomaDelIndice !== "spa") fallas.push("idioma del índice");
 	if (fallas.length) {
 		throw new Error("❌ campos sin llenar o incorrectos: " + fallas.join(", "));
 	}
 	console.log("  ✅ relleno: título, autor, DNI, ORCID del asesor y 'Acceso abierto'");
+	console.log("  ✅ resumen y palabras clave con su idioma por fila (" + idiomasResumen.join(", ") + ")");
+	console.log("  ✅ índice de contenidos en su textarea (idioma español)");
 
 	// --- 2. Depositar: timestamp ---
 	// Precondición: el wrapper guarda el envío en curso cuando termina de

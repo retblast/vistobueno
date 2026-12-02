@@ -25,8 +25,8 @@ Solo lectura: no cambia el semáforo, no agrega reglas de validación, no toca
 ## 2. Mecanismo elegido
 
 El handover ofrece dos opciones. Se elige un **híbrido** porque ninguna de las
-dos, sola, cubre bien los campos del contrato (8 capturados desde 2026-11-23,
-más `renati.juror`, que sigue en viabilidad):
+dos, sola, cubre bien los campos del contrato (11 capturados desde
+2026-11-30, más `renati.juror`, que sigue en viabilidad):
 
 - La ficha captura **párrafos de carátula** (título, autores, asesor, escuela,
   año) que **no** son las reglas ya mecanizadas de la carátula (esas validan
@@ -75,7 +75,10 @@ campo opcional en `RuleResult` + el acumulador.
 | `dc.contributor.author` | párrafo de autor(es); lista si hay varios | localización nueva |
 | `dc.contributor.advisor` | párrafo de asesor | localización nueva |
 | `dc.description.abstract` | sección Resumen | reusa `resumen_longitud` |
+| `dc.description.abstract.en` | sección Abstract (párr. 203-204 del manual) | reusa la sección por tokens (`ficha_resumen_en`, 2026-11-30) |
 | `dc.subject` | palabras clave del resumen | reusa `palabras_clave_minimo` |
+| `dc.subject.en` | línea «Keywords» del Abstract | captura por tokens (`ficha_palabras_clave_en`, 2026-11-30) |
+| `dc.description.tableofcontents` | índice de contenidos (párr. 194-195 del manual) | `modo: indice` (`ficha_indice`, 2026-11-30) |
 | `dc.date.issued` | año en carátula | localización nueva |
 | `escuela` | línea "ESCUELA ACADÉMICO PROFESIONAL DE…" | localización nueva |
 | `renati.advisor.orcid` | párrafo de la etiqueta del asesor o hasta dos párrafos siguientes | detectado desde 2026-11-23 (PR 1 del reparto ORCID) |
@@ -85,6 +88,20 @@ campo opcional en `RuleResult` + el acumulador.
 calcula del nodo capturado (mayoría en carátula → página 1). `detectado` es
 `false` cuando el XPath no encontró el nodo: la ficha publica el campo igual,
 para que la SPA muestre el hueco vacío.
+
+### 4.1 Modo `indice` (2026-11-30)
+
+El índice de contenidos no se captura con un XPath: sus entradas son
+párrafos que siguen a un título «Índice», no un nodo único. El modo
+`extraccion.modo: indice` reutiliza el lector de entradas del índice que
+ya usan las reglas de validación (`indice_paginas_separadas`,
+`indice_apunta_secciones`) y publica **una línea por entrada**, con el
+título y la página.
+
+El modo ignora el resto de las claves de `extraccion` (`filtro`,
+`seleccion`, `seccion`, `etiqueta`, `unir`, …). Para que una clave de más
+no se pase en silencio, el linter del DSL la reporta al cargar las reglas;
+también rechaza un `modo` desconocido.
 
 **Fuera del pedido** (handover §2, actualización 2026-10-19): el servidor de
 DSpace pre-llena por colección 16 campos, así que el motor **no** captura:
@@ -204,7 +221,8 @@ indexados por los nodos reales. Los resultados que no son elementos
 - los cortes por «ASESOR(A):» y «Línea de Investigación:» introducidos en el
   PR #124, que solo rigen si hay una etiqueta precedente;
 - la separación del ORCID respecto del nombre del asesor y de los autores;
-- el semáforo, el resumen y las 8 capturas de la ficha.
+- el semáforo, el resumen y las 8 capturas de la ficha (hoy son 11: las
+  tres nuevas no cambian el semáforo ni el resumen).
 
 **Alcance del supuesto.** El catálogo actual solo consulta, desde un nodo de
 carátula, hermanos **dentro** de la carátula; no usa `last()`/`position()`

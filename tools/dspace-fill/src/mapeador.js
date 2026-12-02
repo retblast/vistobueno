@@ -21,9 +21,18 @@ const VBMapeador = (() => {
 	}
 
 	function comoLista(valor) {
+		// Una lista de valores (palabras clave) puede llegar como TEXTO con
+		// saltos de línea: la pantalla de ficha muestra un valor por línea y
+		// el operador lo edita en un textarea, así que el valor vuelve como
+		// string. Sin partirlo, las dos palabras clave irían a una sola fila
+		// del formulario oficial.
 		if (valor === null || valor === undefined) return [];
 		if (Array.isArray(valor)) return valor.filter((v) => typeof v === "string" && v.trim());
-		return typeof valor === "string" && valor.trim() ? [valor] : [];
+		if (typeof valor !== "string") return [];
+		return valor
+			.split("\n")
+			.map((v) => v.trim())
+			.filter(Boolean);
 	}
 
 	function listaPosicional(valor) {
@@ -75,6 +84,7 @@ const VBMapeador = (() => {
 				campo: "título",
 				selector: selectores.titulo,
 				valor: titulo.trim(),
+				idioma: "spa",
 			});
 		} else {
 			omitidos.push("título");
@@ -123,27 +133,70 @@ const VBMapeador = (() => {
 		}
 
 		const resumen = valorExtraido(ficha, "dc.description.abstract");
+		const resumenEn = valorExtraido(ficha, "dc.description.abstract.en");
+		const resumenVals = [];
+		const resumenIdiomas = [];
 		if (typeof resumen === "string" && resumen.trim()) {
+			resumenVals.push(resumen.trim());
+			resumenIdiomas.push("spa");
+		}
+		if (typeof resumenEn === "string" && resumenEn.trim()) {
+			resumenVals.push(resumenEn.trim());
+			resumenIdiomas.push("eng");
+		}
+		if (resumenVals.length) {
 			operaciones.push({
 				tipo: "filas",
 				campo: "resumen",
 				selector: selectores.resumen,
-				valores: [resumen.trim()],
+				valores: resumenVals,
+				idiomas: resumenIdiomas,
 			});
 		} else {
 			omitidos.push("resumen");
 		}
 
+		// Palabras clave: el campo es repetible y CADA fila lleva su idioma
+		// (el formulario oficial tiene un selector de idioma por fila). Las
+		// palabras en español y en inglés van en la MISMA operación: si
+		// fueran dos, la segunda borraría las filas que escribió la primera
+		// (la conciliación de filas quita las sobrantes).
 		const palabras = comoLista(valorExtraido(ficha, "dc.subject"));
-		if (palabras.length) {
+		const palabrasEn = comoLista(valorExtraido(ficha, "dc.subject.en"));
+		const palabrasVals = palabras.concat(palabrasEn);
+		if (palabrasVals.length) {
 			operaciones.push({
 				tipo: "filas",
 				campo: "palabras clave",
 				selector: selectores.palabrasClave,
-				valores: palabras,
+				valores: palabrasVals,
+				idiomas: palabras
+					.map(function () {
+						return "spa";
+					})
+					.concat(
+						palabrasEn.map(function () {
+							return "eng";
+						})
+					),
 			});
 		} else {
 			omitidos.push("palabras clave");
+		}
+
+		// Índice de contenidos: campo NO repetible del formulario oficial
+		// (un solo textarea). El valor son varias líneas (una por entrada).
+		const indice = valorExtraido(ficha, "dc.description.tableofcontents");
+		if (typeof indice === "string" && indice.trim()) {
+			operaciones.push({
+				tipo: "texto",
+				campo: "índice de contenidos",
+				selector: selectores.indice,
+				valor: indice.trim(),
+				idioma: "spa",
+			});
+		} else {
+			omitidos.push("índice de contenidos");
 		}
 
 		// Solo el AÑO del campo de fecha: día y mes son widgets de solo

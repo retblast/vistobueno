@@ -19,7 +19,7 @@ fila,metadatos,tipo_config,widget,obligatorio,repetible,responsabilidad,default_
 18,dc.date.embargoEnd,date,ds-date-picker / ds-number-picker,false,false,operador / plantilla de colección,false,Fuera del plan automático; no afirmar que el userscript lo completa
 19,dc.source,onebox,dynamic-ng-bootstrap-input,false,true,operador / plantilla de colección,true,Fuera del plan automático; no afirmar que el userscript lo completa
 20,dc.description.abstract,textarea,dynamic-ng-bootstrap-textarea,true,true,userscript,false,Modelo y persistencia pendientes de integración Angular local
-21,dc.description.tableofcontents,textarea,dynamic-ng-bootstrap-textarea,false,false,operador / plantilla de colección,false,Fuera del plan automático; no afirmar que el userscript lo completa
+21,dc.description.tableofcontents,textarea,dynamic-ng-bootstrap-textarea,false,false,userscript,false,Modelo y persistencia pendientes de integración Angular local
 22,dc.identifier.citation,textarea,dynamic-ng-bootstrap-textarea,false,false,operador / plantilla de colección,false,Fuera del plan automático; no afirmar que el userscript lo completa
 23,dc.relation.uri,onebox,dynamic-ng-bootstrap-input,false,true,operador / plantilla de colección,false,Fuera del plan automático; no afirmar que el userscript lo completa
 24,dc.subject,onebox,dynamic-ng-bootstrap-input,true,true,userscript,false,Modelo y persistencia pendientes de integración Angular local

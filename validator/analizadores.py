@@ -265,6 +265,69 @@ class AnalizadorXML(Analizador):
         return ok, detalle
 
 
+class AnalizadorPieEfectivo(Analizador):
+    """Comprueba si el pie efectivo de la primera sección imprime un número de página.
+
+    Si el primer `w:sectPr` declara `w:titlePg` (vivo), el pie efectivo es
+    `first`; si no, es `default`. Un campo `PAGE` en el pie efectivo hace que
+    la carátula muestre número de página (párr. 184 del manual).
+
+    Esta versión cubre el caso sin `titlePg`: comprueba que ningún pie del
+    paquete imprima PAGE (Word usa el pie predeterminado en la carátula cuando
+    no hay `titlePg`). Con `titlePg` declarado en la primera sección, la regla
+    se declara n/a (queda cubierta por `caratula_no_se_enumera`, que exige la
+    marca en algún `sectPr`).
+    """
+
+    def analizar(self, extracted: ExtractedDocx) -> tuple[bool, str]:
+        parte = self.config.get("parte", "document")
+        contexto = self.config.get("contexto", "todos")
+        xpath = self.config.get("xpath")
+        if not xpath:
+            raise ConfigurationError("pie_efectivo: falta 'xpath'")
+
+        nodos = extracted.xpath(parte, xpath, contexto)
+        if not nodos:
+            if self.config.get("n_a_si_sin_nodos"):
+                self.no_aplica = True
+                return True, "no aplica (sin nodos)"
+            return False, f"sin nodos: {xpath}"
+
+        sectpr = nodos[0]
+
+        # Verificar titlePg en el PRIMER sectPr (no en cualquier sectPr).
+        titlepg = sectpr.find(W + "titlePg")
+        titlepg_vivo = False
+        if titlepg is not None:
+            val = titlepg.get(W + "val")
+            # `<w:titlePg/>` sin val equivale a true.
+            titlepg_vivo = val is None or val not in ("0", "false", "off")
+
+        if titlepg_vivo:
+            # Con titlePg en la primera sección, el pie efectivo es "first".
+            # Resolver la referencia de pie de primera página requiere mapear
+            # r:id → parte de footer, lo que queda para una versión posterior.
+            # Queda cubierto por caratula_no_se_enumera (error).
+            self.no_aplica = True
+            return True, "no aplica (titlePg en primera sección; pie efectivo 'first')"
+
+        # Sin titlePg, el pie efectivo es "default". Comprobar si algún pie del
+        # paquete tiene PAGE: Word usa el predeterminado para la carátula.
+        footer_xpath = self.config.get("footer_xpath")
+        if not footer_xpath:
+            raise ConfigurationError("pie_efectivo: falta 'footer_xpath'")
+
+        footer_nodes = extracted.xpath("footer", footer_xpath, "todos")
+        if footer_nodes:
+            self.ultimo_nodo = footer_nodes[0]
+            return (
+                False,
+                detalle_xml_presencia("exists", len(footer_nodes), []),
+            )
+
+        return True, "cumple"
+
+
 class AnalizadorFormato(Analizador):
     """Resuelve el formato efectivo de los runs o párrafos sujetos a la regla.
 
@@ -1631,11 +1694,16 @@ class AnalizadorExtraccion(Analizador):
         if not campo:
             return True, "extraccion sin campo"
 
+        modo = self.config.get("modo", "texto")
+        if modo == "indice":
+            valor_indice, nodo_indice = self._captura_indice(extracted)
+            self.ficha.append({"campo": campo, "valor": valor_indice, "nodo": nodo_indice})
+            return True, f"extraccion {campo}: {self._resumen(valor_indice)}"
+
         piezas = self._piezas(extracted)
         if not piezas:
             return True, f"extraccion {campo}: sin valor"
 
-        modo = self.config.get("modo", "texto")
         valor: str | list[str]
         if modo == "lista":
             valor = self._valores_lista(piezas)
@@ -1647,6 +1715,21 @@ class AnalizadorExtraccion(Analizador):
 
         self.ficha.append({"campo": campo, "valor": valor, "nodo": piezas[0][1]})
         return True, f"extraccion {campo}: {self._resumen(valor)}"
+
+    def _captura_indice(self, extracted: ExtractedDocx) -> tuple[str, object | None]:
+        """Índice de contenidos: una línea por entrada (título y página).
+
+        Reutiliza el lector de entradas del índice que ya usan las reglas
+        de validación. Devuelve el texto y el nodo de la primera entrada
+        (el que resuelve la página de origen).
+        """
+        entradas = _entradas_indice(
+            extracted,
+            self.config.get("regex_indice", REFERENCIA_INDICE),
+        )
+        valor = "\n".join(" ".join(e["texto"].split()) for e in entradas if e["texto"].strip())
+        nodo = entradas[0]["nodo"] if entradas else None
+        return valor, nodo
 
     def _piezas(self, extracted: ExtractedDocx) -> list[tuple[str, object]]:
         """Devuelve `(texto, nodo)` de cada párrafo objetivo.
@@ -1689,11 +1772,22 @@ class AnalizadorExtraccion(Analizador):
             elegida = next((p for p in piezas if self._limpiar(p)), None)
             piezas = [elegida] if elegida is not None else piezas[:1]
         # Con `seccion` los tokens no traen su nodo; para poder publicar la
-        # página se resuelve el `w:p` por texto exacto (mapa por texto).
+        # página se resuelve el `w:p` por texto (mapa por texto colapsado).
         if sec and piezas:
             mapa = self._mapa_nodos(extracted)
-            piezas = [(txt, mapa.get(txt)) for txt, _ in piezas]
+            piezas = [(txt, mapa.get(self._clave_nodo(txt))) for txt, _ in piezas]
         return piezas
+
+    @staticmethod
+    def _clave_nodo(texto: str) -> str:
+        """Clave con la que se indexa y se busca un párrafo en el mapa.
+
+        El texto se colapsa: en un DOCX real hay párrafos con doble
+        espacio («Palabras clave:  Educación, …»), tabulador o salto de
+        línea. Sin colapsar, el mapa y la búsqueda usarían claves
+        distintas y la captura perdería la página de origen.
+        """
+        return re.sub(r"\s+", " ", texto).strip()
 
     @staticmethod
     def _mapa_nodos(extracted: ExtractedDocx) -> dict[str, object]:
@@ -1704,7 +1798,7 @@ class AnalizadorExtraccion(Analizador):
         except ValueError:
             return mapa
         for n in nodos:
-            clave = re.sub(r"\s+", " ", text_of(n)).strip()
+            clave = AnalizadorExtraccion._clave_nodo(text_of(n))
             if clave and clave not in mapa:
                 mapa[clave] = n
         return mapa
@@ -1747,3 +1841,200 @@ class AnalizadorExtraccion(Analizador):
         if isinstance(valor, list):
             return f"{len(valor)} valor(es)"
         return str(valor)[:40]
+
+
+# ---------------------------------------------------------------------------
+# numeracion_paginas: secuencia de números de página del índice (RN-08)
+# ---------------------------------------------------------------------------
+
+_ROMANOS = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+
+
+def _parse_romano(texto: str) -> int | None:
+    """Convierte un número romano mayúscula a entero, o None si no es válido."""
+    s = texto.strip().upper()
+    if not s or not re.fullmatch(r"[IVXLCDM]+", s):
+        return None
+    total = 0
+    for i, c in enumerate(s):
+        v = _ROMANOS[c]
+        if i + 1 < len(s) and _ROMANOS[s[i + 1]] > v:
+            total -= v
+        else:
+            total += v
+    return total
+
+
+def _parse_arabigo(texto: str) -> int | None:
+    """Convierte un número arábigo a entero, o None si no lo es."""
+    s = texto.strip()
+    if not re.fullmatch(r"\d+", s):
+        return None
+    return int(s)
+
+
+def _numero_pagina_indice(texto: str) -> tuple[str | None, str]:
+    """Extrae el número de página de una entrada del índice.
+
+    Devuelve `(página, estado)`:
+
+    - `("vii", "ok")`: la entrada imprime una página válida.
+    - `(None, "malformada")`: la entrada parece imprimir una página, pero no
+      se puede leer (p. ej. «12a»).
+    - `(None, "sin_pagina")`: la entrada no imprime página.
+
+    La página es el último token separado por espacios. Si ese token no es
+    un número por sí solo, se busca un sufijo PEGADO al título, porque en los
+    índices reales de Word el tabulador puede no llegar (AUD-01) y quedar
+    «Dedicatoriaii» o «1.1.3.Antecedentes10».
+
+    El sufijo pegado solo se acepta con dos o más caracteres para no
+    confundir el final de un título con una página (así «General» no pierde
+    su «l» por un «l» romano suelto, y «Anexo 1» no se lee como página 1
+    cuando el título termina en dígito aislado).
+    """
+    partes = texto.split()
+    if not partes:
+        return None, "sin_pagina"
+    ultimo = partes[-1]
+    if _parse_romano(ultimo) is not None or _parse_arabigo(ultimo) is not None:
+        return ultimo, "ok"
+    # Sufijo pegado: dígitos (hasta 4) o romano de 2 a 7 caracteres.
+    m = re.search(r"(?<=[^\d.])(\d{1,4})$", ultimo)
+    if m:
+        return m.group(1), "ok"
+    m = re.search(r"(?<=[^\s])([ivxlcdmIVXLCDM]{2,7})$", ultimo)
+    if m:
+        return m.group(1), "ok"
+    # Romano pegado de UN solo carácter: solo se acepta si es i, v o x, los
+    # únicos de una cifra que aparecen como página de preliminares (hasta
+    # «x»). Así «Índicev» se lee como página 5, pero «General» no se
+    # confunde con la página «l» (50).
+    m = re.search(r"(?<=[^\s])([ivxIVX])$", ultimo)
+    if m:
+        return m.group(1), "ok"
+    # Parece una página (tiene dígitos o es solo letras romanas) pero no
+    # se puede leer: es un defecto de formato, no una entrada sin página.
+    if any(c.isdigit() for c in ultimo) or re.fullmatch(r"[ivxlcdmIVXLCDM]+", ultimo):
+        return None, "malformada"
+    return None, "sin_pagina"
+
+
+class AnalizadorNumeracionPaginas(Analizador):
+    """Valida la secuencia de números de página del índice (RN-08).
+
+    Sección DSL `numeracion_paginas`, `operacion: secuencia_paginas`:
+
+    - Extrae el número de página de cada entrada del índice (último token,
+      o sufijo pegado al título).
+    - Cada número debe parsearse como romano o arábigo (invariante 1).
+    - La secuencia debe ser no-decreciente con transición romano→arábigo:
+      todos los romanos en orden, luego todos los arábigos en orden
+      (invariante 2).
+    - El primer arábigo = último romano + 1 (invariante 3).
+    - n/a cuando no hay números de página (documento sin índice o entradas
+      sin página). Si solo algunas entradas imprimen página, la regla falla:
+      un índice a medio numerar es un defecto, no un caso n/a.
+
+    Uso:
+        numeracion_paginas:
+          operacion: secuencia_paginas
+          regex_indice: "^indice(\\s+de\\s+contenidos)?$"
+    """
+
+    def analizar(self, extracted: ExtractedDocx) -> tuple[bool, str]:
+        operacion = self.config.get("operacion", "secuencia_paginas")
+        if operacion != "secuencia_paginas":
+            return False, f"operación '{operacion}' no soportada"
+
+        entradas = _entradas_indice(extracted, self.config.get("regex_indice", REFERENCIA_INDICE))
+        if not entradas:
+            self.no_aplica = True
+            return True, "sin_indice (n/a)"
+
+        # Extraer y parsear números de página en orden de documento.
+        paginas: list[tuple[int, str, str]] = []  # (valor_entero, tipo, texto_original)
+        fallos_parseo: list[str] = []
+        sin_pagina: list[str] = []
+        self.ultimo_nodo = None
+        for e in entradas:
+            num_texto, estado = _numero_pagina_indice(e["texto"])
+            if estado == "malformada":
+                fallos_parseo.append(e["texto"][:60])
+                continue
+            if estado == "sin_pagina":
+                sin_pagina.append(e["texto"][:60])
+                continue
+            self.ultimo_nodo = e["nodo"]
+            romano = _parse_romano(num_texto or "")
+            if romano is not None:
+                paginas.append((romano, "romano", num_texto or ""))
+                continue
+            arabigo = _parse_arabigo(num_texto or "")
+            if arabigo is not None:
+                paginas.append((arabigo, "arabigo", num_texto or ""))
+                continue
+            fallos_parseo.append(e["texto"][:60])
+
+        if fallos_parseo:
+            detalle = "paginas_invalidas=" + ", ".join(fallos_parseo)
+            if self.ultimo_nodo is None:
+                self.ultimo_nodo = entradas[0]["nodo"]
+            return False, detalle
+
+        if not paginas:
+            self.no_aplica = True
+            return True, "sin_paginas (n/a)"
+
+        # Un índice donde solo algunas entradas imprimen página está a medio
+        # numerar: se reporta como defecto, no como n/a.
+        if sin_pagina:
+            if self.ultimo_nodo is None:
+                self.ultimo_nodo = entradas[0]["nodo"]
+            return False, (
+                f"entradas_sin_pagina={len(sin_pagina)} de {len(entradas)}; "
+                "primera=" + sin_pagina[0]
+            )
+
+        # Invariante 2: no-decreciente con transición romano→arábigo.
+        # Todos los romanos primero (no-decrecientes), luego todos los
+        # arábigos (no-decrecientes). Una vez que aparece un arábigo, no
+        # puede volver un romano.
+        vio_arabigo = False
+        prev_valor: int | None = None
+        ultimo_romano: int | None = None
+        primero_arabigo: int | None = None
+        fallos_orden: list[str] = []
+
+        for valor, tipo, texto_original in paginas:
+            if tipo == "arabigo":
+                vio_arabigo = True
+                if primero_arabigo is None:
+                    primero_arabigo = valor
+                if prev_valor is not None and valor < prev_valor:
+                    fallos_orden.append(f"arabigo_decreciente={texto_original}")
+            else:  # romano
+                if vio_arabigo:
+                    fallos_orden.append(f"roman_despues_arabigo={texto_original}")
+                if prev_valor is not None and valor < prev_valor:
+                    fallos_orden.append(f"romano_decreciente={texto_original}")
+            prev_valor = valor
+            if tipo == "romano":
+                ultimo_romano = valor
+
+        if fallos_orden:
+            if self.ultimo_nodo is None:
+                self.ultimo_nodo = entradas[0]["nodo"]
+            return False, "orden_invalido=" + "; ".join(fallos_orden)
+
+        # Invariante 3: primer arábigo = último romano + 1.
+        if primero_arabigo is not None and ultimo_romano is not None:
+            if primero_arabigo != ultimo_romano + 1:
+                return (
+                    False,
+                    f"transicion_invalida=primer_arabigo={primero_arabigo} "
+                    f"!= ultimo_romano+1={ultimo_romano + 1}",
+                )
+
+        detalle = "; ".join(f"{v}({t})" for v, t, _ in paginas)
+        return True, f"secuencia_ok={detalle}"

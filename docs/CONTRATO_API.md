@@ -1,7 +1,7 @@
 # Contrato de API — VistoBueno
 
-**Versión**: 1.15.0 (2026-11-25 — endpoints del asistente de IA y política del cupo de CPU)<br>
-**Fecha**: 2026-11-25<br>
+**Versión**: 1.16.0 (2026-11-30 — resumen e índice en inglés y en la ficha de depósito)<br>
+**Fecha**: 2026-11-30<br>
 **Estado**: Implementado
 
 > **Nota de lectura**: los títulos de sección con versión (por ejemplo,
@@ -173,7 +173,7 @@ conserva el valor que el operador ya ingresó en DSpace.
 | `deposito.estado` | `string` | Veredicto del depósito en DSpace (ver sección "Depósito en DSpace") |
 | `deposito.detalle` | `string?` | Nota de seguimiento cuando se depositó (cola de aprobación); motivo técnico cuando `"fallo"`; nota de configuración cuando `"deshabilitado"`; `null` en el resto de casos |
 | `ficha_deposito` | `object?` | Ficha de depósito (v1.7.0). **Solo con semáforo `"verde"`; `null` en cualquier otro caso**. Valores detectados del DOCX listos para que el operador los corrija (ver sección "Ficha de depósito") |
-| `ficha_deposito.extraidos[].campo` | `string` | Clave acordada: `dc.title`, `dc.contributor.author`, `dc.contributor.advisor`, `dc.description.abstract`, `dc.subject`, `dc.date.issued`, `escuela`, `renati.juror`, `renati.advisor.orcid` |
+| `ficha_deposito.extraidos[].campo` | `string` | Clave acordada: `dc.title`, `dc.contributor.author`, `dc.contributor.advisor`, `dc.description.abstract`, `dc.description.abstract.en`, `dc.subject`, `dc.subject.en`, `dc.description.tableofcontents`, `dc.date.issued`, `escuela`, `renati.juror`, `renati.advisor.orcid` |
 | `ficha_deposito.extraidos[].valor` | `string \| array \| null` | Texto completo o lista de textos (autores, palabras clave); `null` si no detectado |
 | `ficha_deposito.extraidos[].pagina` | `int?` | Página de origen en el DOCX, si el motor la conoce |
 | `ficha_deposito.extraidos[].detectado` | `bool` | `true` si el motor encontró el elemento **y el valor es utilizable** (publicación vía `reglas_ficha.yaml`, diseño 17; `renati.juror` viaja `false`). Un valor vacío o con la forma equivocada viaja `false` con `valor=null` (v1.10.0) |
@@ -571,11 +571,12 @@ pre-llenar).
 
 - Contiene los valores que el operador necesita para el depósito:
   **extraídos** del DOCX por el motor (título, autores, asesor, resumen,
-  palabras clave, año de emisión, escuela y jurado opcional) y
+  resumen en inglés, palabras clave, palabras clave en inglés, índice de
+  contenidos, año de emisión, escuela y jurado opcional) y
   **manuales** (matrícula, DNI del autor, DNI del asesor, ORCID), que
   viajan vacíos y el operador llena en pantalla.
 - Los extraídos los publica el motor vía la sección DSL `extraccion`
-  (`reglas_ficha.yaml`, diseño 17): 7 campos capturados sobre el mismo
+  (`reglas_ficha.yaml`, diseño 17): 11 campos capturados sobre el mismo
   árbol del documento, sin afectar el semáforo ni el resumen.
   `renati.juror` viaja con `detectado=false` (viabilidad negativa
   documentada en el diseño 17: la sección de firmas no es confiable);
@@ -1017,6 +1018,39 @@ procesa.
 ```
 
 ## Changelog
+
+### v1.16.0 (2026-11-30 — resumen en inglés, palabras clave en inglés e índice de contenidos)
+
+**Cambio aditivo**: la ficha de depósito publica tres claves más. Ningún
+campo existente desaparece ni cambia de tipo.
+
+- **Tres capturas nuevas del motor** (`reglas_ficha.yaml`, diseño 17):
+  - `dc.description.abstract.en`: el texto del «Abstract» del DOCX, sin
+    la línea de palabras clave.
+  - `dc.subject.en`: la lista de la línea «Keywords» del Abstract.
+  - `dc.description.tableofcontents`: el índice de contenidos del DOCX,
+    una línea por entrada (título y página).
+
+  El motor las publica en `ficha_deposito.extraidos[]` con la misma forma
+  de las demás (`valor`, `pagina`, `detectado`): si el documento no las
+  trae, viajan con `detectado=false` y `valor=null`.
+- **Nuevo modo de captura `extraccion.modo: indice`**: lee el índice de
+  contenidos del DOCX y publica una línea por entrada. El linter del DSL
+  rechaza un `modo` desconocido y las claves que el modo `indice` ignora.
+- **Userscript 1.3.0**: el formulario oficial de DSpace lleva un selector
+  de idioma por fila (`div.col-xs-2 select`). El rellenador fija el idioma
+  de cada fila (español o inglés) SOLO cuando el selector está vacío: la
+  elección del operador nunca se pisa. El resumen y las palabras clave en
+  español e inglés van en la misma operación de filas: dos operaciones
+  separadas se pisarían entre sí al conciliar las filas sobrantes.
+- **Palabras clave editadas en la pantalla**: el campo es una lista, pero la
+  pantalla lo muestra en un textarea con un valor por línea. Si el operador
+  lo edita, el valor vuelve como texto con saltos de línea (el contrato
+  admite `str | list[str]`); el userscript lo parte por línea y escribe una
+  fila por palabra clave, con su idioma.
+- **SPA**: la pantalla de ficha muestra los tres campos nuevos (índice de
+  contenidos, resumen en inglés y palabras clave en inglés) y los deja
+  editables antes de publicar la ficha.
 
 ### v1.15.0 (2026-11-25 — endpoints del asistente de IA y cupo de CPU)
 

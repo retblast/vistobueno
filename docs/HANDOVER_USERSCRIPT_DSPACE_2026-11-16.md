@@ -405,11 +405,20 @@ rechazándose. La prueba de API guarda también el 409 correcto como control.
 ## 5. Cobertura de campos y límites que no son nuevos defectos
 
 La [matriz de las 38 filas](auditoria_userscript_2026-11-16/cobertura_campos.csv)
-separa dato automático, dato manual y default de colección. Se cubren diez filas
-con el plan actual. No se pide automatizar las otras 28 por esta auditoría.
+separa dato automático, dato manual y default de colección. Se cubren once
+filas con el plan actual: las diez de la auditoría del 2026-11-16 más
+`dc.description.tableofcontents`, que el userscript 1.3.0 rellena desde el
+2026-11-30. No se pide automatizar las otras 27 por esta auditoría.
 Los defaults, como tipo, formato, idioma y OCDE, provienen de la colección; no
 asumirlos universales ni sobrescribirlos para otra colección. La selección DNI
 no implica soporte automático de pasaporte, CE y cédula.
+
+El idioma de una fila se fija solo si su selector está vacío: la elección del
+operador no se pisa. El selector real de DSpace 8.1 es el `div.col-xs-2 select`
+de la misma fila y su valor inicial es `N/A` (vacío), según el DOM guardado en
+`recursos/form dspace/`. Las palabras clave que el operador edita en la
+pantalla de ficha vuelven como texto con un valor por línea; el userscript las
+parte por línea y escribe una fila por palabra clave, con su idioma.
 
 El año usa un input editable dentro de `ds-number-picker`; el bundle enlaza
 change a su método de actualización. El mes y día son widgets aparte, fuera del
@@ -551,6 +560,11 @@ Queda ratificado y publicado:
   recibe `422`.
 
 ### Userscript 1.2.0 (protocolo 2)
+
+> **Actualizado (2026-11-30):** la versión vigente del instalable es la
+> **1.3.0**. Mantiene el protocolo 2 y suma el idioma por fila y el índice de
+> contenidos (ver §5). El resto de este bloque describe el estado de la
+> entrega del 2026-11-16.
 
 - `vb_envio.protocolo = 2`. El estado de la versión 1.1.0 se **descarta**,
   no se migra (no identifica la revisión revisada).

@@ -689,6 +689,7 @@ verificación.
 | AUD-33 | Int1 | **cerrado** (botón "+" del userscript) | `22e6a19` (PR #71) |
 | AUD-34 | Int1 | **cerrado** (claves entre comillas en el escáner) | `efca435` (PR #71) |
 | Nuevo: cache compilado por hilo | Int3 | **decidido: no se implementa** (0.1 % de mejora medida; §12.3) | — |
+| Nuevo: ficha bilingüe e índice de contenidos | Int3 | **implementado** (tres capturas más del motor: `dc.description.abstract.en`, `dc.subject.en` y `dc.description.tableofcontents`; el índice usa el modo nuevo `extraccion.modo: indice`. Contrato de la API v1.16.0, cambio aditivo) | rama `feature/ficha-ingles-indice` (PR #137 abierto, pendiente de fusión) |
 
 ### Seguimiento de correctitud — 2026-11-12
 
@@ -762,7 +763,7 @@ Todos pertenecen a Int1. Esta inspección no cierra defectos ni revierte B2/B7.
 | US-11 | Int1 | parcial | Recuperación de conexión: el botón reintenta y las ventanas son explícitas; falta el plazo de recuperación |
 | US-12 | Int1 | **cerrado** | Invariantes API: atestación, revisión, título, autores y handle estricto |
 | US-13 | Int1 | parcial | Fidelidad del mock y suite: fixture y mock con la estructura real; falta el laboratorio Angular |
-| US-14 | Int1 | **cerrado** | Versión del instalable: 1.2.0 con protocolo 2; el estado anterior se descarta |
+| US-14 | Int1 | **cerrado** | Versión del instalable: 1.3.0 (protocolo 2, como la 1.2.0); el estado anterior se descarta |
 | US-15 | Int1 | **cerrado** | Diagnóstico por campo: cada operación nombra el campo en el resumen |
 | US-16 | Int1 | **cerrado** | HTML no confiable en mock: solo `textContent` |
 | US-17 | Int1 | **cerrado** | Conciliar DSpace y ficha canónica antes del papeleo: conciliación con revisión que invalida la confirmación |

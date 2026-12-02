@@ -693,6 +693,26 @@ reglas:
     # preliminares (límite documentado en el handover).
     xpath: (//w:sectPr)[position() = last()]/w:pgNumType[@w:start = '1' and count((//w:sectPr)[position() < last()]) > 0]
     comparacion: not_exists
+- id: numeracion_secuencia_paginas
+  tipo: numeracion_paginas
+  descripcion: Los números de página del índice forman una secuencia válida (romanos, luego arábigos, correlativos)
+  valor_esperado: secuencia romana no-decreciente seguida de arábigos; primer arábigo = último romano + 1
+  severidad: warning
+  ubicacion: Sección "Formato general" (párr. 139-140)
+  fuente: MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx
+  cita: >-
+    "Las páginas preliminares son numeradas en romanos minúscula en orden correlativo; ...
+    La numeración en arábigos se inicia en la introducción contando el número de páginas en romanos
+    (por ejemplo, si la numeración de las páginas preliminares termina en "xi", corresponde a la
+    primera página de la Introducción el número 12)."
+  origen_cita: parafasis
+  # RN-08 (2026-12-01): valida la secuencia de números de página del índice.
+  # Tres invariantes: (1) cada página parsea como romano o arábigo;
+  # (2) no-decreciente con transición romano→arábigo; (3) primer arábigo =
+  # último romano + 1. n/a cuando no hay números de página.
+  numeracion_paginas:
+    operacion: secuencia_paginas
+    regex_indice: "^indice(\\s+de\\s+contenidos)?$"
 - id: caratula_no_se_enumera
   tipo: presencia_xml
   descripcion: La carátula (página i) no muestra número visible
@@ -715,6 +735,28 @@ reglas:
     # posteriores (por ejemplo el cuerpo) no pueden salvar la carátula.
     xpath: (//w:sectPr[w:titlePg])[1]/w:titlePg[not(@w:val='0') and not(translate(@w:val, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'false') and not(translate(@w:val, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'off')]
     comparacion: exists
+- id: folio_caratula
+  tipo: formato_efectivo
+  descripcion: La carátula (página i) no muestra número de página
+  valor_esperado: sin número visible
+  severidad: warning
+  ubicacion: Carátula, especificaciones (párr. 184)
+  fuente: MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx
+  cita: '"La página número i, se cuenta, pero no se enumera."'
+  # RN-01 (2026-12-01): el pie efectivo de la primera sección es `first` si
+  # declara `titlePg`, `default` si no. Un campo PAGE en el pie efectivo imprime
+  # un número en la carátula. Esta versión cubre el caso sin `titlePg` (el más
+  # habitual en tesis reales): comprueba que ningún pie del paquete imprima PAGE.
+  # Con `titlePg` en la primera sección, la regla es n/a (queda cubierta por
+  # `caratula_no_se_enumera`, severidad error). La marca `titlePg` de una
+  # sección posterior no satisface la condición: se inspecciona solo el primer
+  # `sectPr`.
+  pie_efectivo:
+    parte: document
+    contexto: todos
+    xpath: //w:sectPr[1]
+    n_a_si_sin_nodos: true
+    footer_xpath: //w:instrText[contains(concat(' ', normalize-space(.), ' '), ' PAGE ')]
 - id: caratula_universidad_negrita_mayusculas
   tipo: formato_efectivo
   descripcion: El nombre de la Universidad en carátula debe ser con negrita y mayúsculas

@@ -167,6 +167,9 @@ CAMPOS_EXTRAIDOS_FICHA = (
     "escuela",
     "renati.juror",
     "renati.advisor.orcid",
+    "dc.description.abstract.en",
+    "dc.subject.en",
+    "dc.description.tableofcontents",
 )
 CAMPOS_MANUALES_FICHA = (
     "matricula",
@@ -1157,7 +1160,7 @@ def _validar_correo(correo: str | None) -> str | None:
 app = FastAPI(
     title="VistoBueno API",
     description="API de validación automática de formato de tesis — UNT FECyC",
-    version="1.15.0",
+    version="1.16.0",
 )
 # DNS rebinding: se valida el header Host antes de cualquier endpoint.
 app.add_middleware(MiddlewareHostConfiable)

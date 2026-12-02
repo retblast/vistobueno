@@ -25,7 +25,7 @@ con `VISTOBUENO_API_PUERTO` (por defecto 8000). El del mock, con
 (`nix run .#test-ficha-deposito`) los usa para correr su propia API sin
 chocar con otra instancia:
 
-## Checklist (12 pasos)
+## Checklist (13 pasos)
 
 1. Abre `http://127.0.0.1:8080/` — debe mostrar el índice con el flujo.
 2. Entra a `http://127.0.0.1:8080/mock/submit` — el botón verde flotante
@@ -36,27 +36,31 @@ chocar con otra instancia:
    rellena el formulario. El toast muestra el resumen (lleno / a mano /
    sin dato).
 5. Verifica los campos: título, autores, asesor, resumen, palabras
-   clave, año, DNI (tipo + número), ORCID.
-6. Verifica el combobox: "Acceso abierto" debe quedar seleccionado (el
+   clave, índice de contenidos, año, DNI (tipo + número), ORCID.
+6. Verifica los idiomas: el resumen y las palabras clave en español e
+   inglés van en filas repetidas y cada fila debe quedar con su selector
+   de idioma (`Español` / `Inglés`). El índice y el título quedan en
+   español.
+7. Verifica el combobox: "Acceso abierto" debe quedar seleccionado (el
    fix del bug dc.rights).
-7. Con dos autores: pulsa **"Publicar ficha de prueba (2 autores)"**
+8. Con dos autores: pulsa **"Publicar ficha de prueba (2 autores)"**
    (botón morado) y recarga la página. El botón "+ Añadir" (el
    `ds-form-add-more` del formulario real) debe crear la fila extra y los
    dos nombres y los dos DNI deben quedar llenos y alineados.
-8. Pulsa otra vez **"Rellenar"**: el formulario NO debe volver a
+9. Pulsa otra vez **"Rellenar"**: el formulario NO debe volver a
    llenarse (conserva lo que corregiste a mano) ni se pierde el
    timestamp del clic en Depositar.
-9. Marca **"Confirmo la licencia"** y pulsa **Depositar** → navega a la
-   página del ítem (`/items/mock-uuid-1`). **Todavía no hay depósito**:
-   el clic solo registró la hora.
-10. En la página del ítem aparece el panel del userscript con el handle,
+10. Marca **"Confirmo la licencia"** y pulsa **Depositar** → navega a la
+    página del ítem (`/items/mock-uuid-1`). **Todavía no hay depósito**:
+    el clic solo registró la hora.
+11. En la página del ítem aparece el panel del userscript con el handle,
     el título y los autores observados. Pulsa **"Confirmar depósito
     archivado"**. Solo entonces el indicador persistente de abajo muestra
     el handle y la hora del clic.
-11. Verifica el buzón: el indicador del ítem ya lo hace (verde = OK);
+12. Verifica el buzón: el indicador del ítem ya lo hace (verde = OK);
     por terminal: `curl -s http://127.0.0.1:8000/deposito` debe traer
     `confirmado_en`, `revision_confirmada` y `confirmacion_vigente`.
-12. Genera el papeleo con esa respuesta: `POST /fila-registro` (json,
+13. Genera el papeleo con esa respuesta: `POST /fila-registro` (json,
     tsv, csv o xlsx) y `POST /constancia` (una descarga por autor; con
     `?formato=zip` incluye el registro del autor) con la ficha + handle
     + timestamp.

@@ -50,7 +50,16 @@
 					<div class="cdk-drag-handle drag-handle"><i class="fas fa-grip-vertical fa-fw"></i></div>
 					<ds-dynamic-form-control-container class="col">
 						<div><div class="form-row">
-							<label>Título<br><input type="text" name="dc.title" id="10_array-0-dc_title" class="form-control"></label>
+							<div class="col">
+								<label>Título<br><input type="text" name="dc.title" id="10_array-0-dc_title" class="form-control"></label>
+							</div>
+							<div class="col-xs-2">
+								<select class="form-control">
+									<option value="">N/A</option>
+									<option value="spa">Español</option>
+									<option value="eng">Inglés</option>
+								</select>
+							</div>
 						</div></div>
 					</ds-dynamic-form-control-container>
 				</div>
@@ -92,9 +101,21 @@
 					<div class="cdk-drag-handle drag-handle"><i class="fas fa-grip-vertical fa-fw"></i></div>
 					<ds-dynamic-form-control-container class="col">
 						<div><div class="form-row">
-							<label>Resumen<br><textarea name="dc.description.abstract" id="37_array-0-dc_description_abstract" class="form-control"></textarea></label>
+							<div class="col">
+								<label>Resumen<br><textarea name="dc.description.abstract" id="37_array-0-dc_description_abstract" class="form-control"></textarea></label>
+							</div>
+							<div class="col-xs-2">
+								<select class="form-control">
+									<option value="">N/A</option>
+									<option value="spa">Español</option>
+									<option value="eng">Inglés</option>
+								</select>
+							</div>
 						</div></div>
 					</ds-dynamic-form-control-container>
+					<div><div>
+						<button type="button" role="button" class="ds-form-add-more btn btn-link" title="Añadir más" aria-label="Añadir más"><i class="fas fa-plus"></i> Añadir</button>
+					</div></div>
 				</div>
 			</div>
 		</div>
@@ -105,7 +126,16 @@
 					<div class="cdk-drag-handle drag-handle"><i class="fas fa-grip-vertical fa-fw"></i></div>
 					<ds-dynamic-form-control-container class="col">
 						<div><div class="form-row">
-							<label>Palabras clave<br><input type="text" name="dc.subject" id="43_array-0-dc_subject" class="form-control"></label>
+							<div class="col">
+								<label>Palabras clave<br><input type="text" name="dc.subject" id="43_array-0-dc_subject" class="form-control"></label>
+							</div>
+							<div class="col-xs-2">
+								<select class="form-control">
+									<option value="">N/A</option>
+									<option value="spa">Español</option>
+									<option value="eng">Inglés</option>
+								</select>
+							</div>
 						</div></div>
 					</ds-dynamic-form-control-container>
 					<div><div>
@@ -113,6 +143,22 @@
 					</div></div>
 				</div>
 			</div>
+		</div>
+
+		<!-- Índice de contenidos: campo NO repetible del formulario oficial -->
+		<div class="ng-untouched ng-pristine ng-valid">
+			<div><div class="form-row">
+				<div class="col">
+					<label>Índice<br><textarea name="dc.description.tableofcontents" id="dc_description_tableofcontents" class="form-control"></textarea></label>
+				</div>
+				<div class="col-xs-2">
+					<select class="form-control">
+						<option value="">N/A</option>
+						<option value="spa">Español</option>
+						<option value="eng">Inglés</option>
+					</select>
+				</div>
+			</div></div>
 		</div>
 
 		<div id="13_array" class="ng-untouched ng-pristine ng-valid">
@@ -336,7 +382,10 @@
 				{ campo: "dc.contributor.author", valor: ["Ana María Pérez García"], pagina: 1, detectado: true },
 				{ campo: "dc.contributor.advisor", valor: "Mag. Carlos Alberto RODRÍGUEZ MIRANDA", pagina: 1, detectado: true },
 				{ campo: "dc.description.abstract", valor: "Resumen del trabajo de investigación para el ensayo general del flujo de ficha de depósito.", pagina: 3, detectado: true },
+				{ campo: "dc.description.abstract.en", valor: "Abstract of the research work for the full trial of the deposit form flow.", pagina: 3, detectado: true },
 				{ campo: "dc.subject", valor: ["motricidad fina", "estrategias lúdicas", "educación inicial"], pagina: 4, detectado: true },
+				{ campo: "dc.subject.en", valor: ["fine motor skills", "playful strategies", "early education"], pagina: 4, detectado: true },
+				{ campo: "dc.description.tableofcontents", valor: "RESUMEN v\nINTRODUCCIÓN 11\nMARCO TEÓRICO 25\nMETODOLOGÍA 40", pagina: 4, detectado: true },
 				{ campo: "dc.date.issued", valor: "2026", pagina: 1, detectado: true },
 				{ campo: "escuela", valor: "ESCUELA PROFESIONAL DE EDUCACIÓN INICIAL", pagina: 1, detectado: true },
 				{ campo: "renati.juror", valor: null, pagina: null, detectado: false },

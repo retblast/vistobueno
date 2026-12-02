@@ -14,6 +14,7 @@ const VBCompuertas = (() => {
 		resumen: 'textarea[name="dc.description.abstract"]',
 		palabrasClave: 'input[name="dc.subject"]',
 		anho: 'input#dc_date_issued_year',
+		indice: 'textarea[name="dc.description.tableofcontents"]',
 		dniAutorMeta: 'select[name="renati.author_QUALDROP_METADATA"]',
 		dniAutorValor: 'input[name="renati.author_QUALDROP_VALUE"]',
 		dniAsesorMeta: 'select[name="renati.advisor_QUALDROP_METADATA"]',

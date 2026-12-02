@@ -229,7 +229,10 @@ consulta es pública vía `GET /server/api/discover/search/objects?...&embed=met
 | `dc.contributor.author` | Autor(es) | Carátula (regla `caratula_autor`) |
 | `dc.contributor.advisor` | Asesor(a) | Carátula (regla de asesor) |
 | `dc.description.abstract` | Resumen | Cuerpo del documento |
+| `dc.description.abstract` (en) | Resumen en inglés | Sección «Abstract» del documento (el formulario repite la fila con su selector de idioma) |
 | `dc.subject` | Palabras clave | Resumen / carátula |
+| `dc.subject` (en) | Palabras clave en inglés | Línea «Keywords» del Abstract (misma fila repetible, con su idioma) |
+| `dc.description.tableofcontents` | Índice de contenidos | Índice del documento (una línea por entrada) |
 | `dc.subject.ocde` | Categoría OCDE | **PENDIENTE**: catalogación (posiblemente manual) |
 | `dc.date.issued` | Fecha | Fecha del documento |
 | `dc.publisher` | Editorial (UNT) | Constante de configuración |

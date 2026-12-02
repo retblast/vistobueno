@@ -5,8 +5,14 @@ import { describe, it, expect } from 'vitest'
 import {
   CAMPO_AUTORES,
   CAMPO_DNI_AUTOR,
+  CAMPO_INDICE,
   CAMPO_MATRICULA,
+  CAMPO_PALABRAS,
+  CAMPO_PALABRAS_EN,
+  CAMPO_RESUMEN,
+  CAMPO_RESUMEN_EN,
   CAMPO_TITULO,
+  CAMPOS_EXTRAIDOS,
   autoresDe,
   cabecerasBuzon,
   construirCuerpoConstancia,
@@ -83,6 +89,43 @@ describe('ficha: lectura y escritura de campos', () => {
   it('establecerValor agrega un campo que el servidor no trajo', () => {
     const copia = establecerValor(FICHA_EJEMPLO, 'renati.advisor.dni', '45678912')
     expect(valorDe(copia, 'renati.advisor.dni')).toBe('45678912')
+  })
+})
+
+describe('ficha: índice y resumen en inglés (v1.16.0)', () => {
+  it('la pantalla ofrece los tres campos nuevos', () => {
+    const campos = CAMPOS_EXTRAIDOS.map((c) => c.campo)
+    expect(campos).toContain(CAMPO_INDICE)
+    expect(campos).toContain(CAMPO_RESUMEN_EN)
+    expect(campos).toContain(CAMPO_PALABRAS_EN)
+  })
+
+  it('el índice y el resumen en inglés son áreas de texto largo', () => {
+    const porCampo = Object.fromEntries(CAMPOS_EXTRAIDOS.map((c) => [c.campo, c]))
+    expect(porCampo[CAMPO_INDICE].tipo).toBe('area')
+    expect(porCampo[CAMPO_INDICE].filas).toBeGreaterThan(4)
+    expect(porCampo[CAMPO_RESUMEN_EN].tipo).toBe('area')
+    expect(porCampo[CAMPO_PALABRAS_EN].tipo).toBe('lista')
+  })
+
+  it('cada versión en inglés va junto a la suya y el índice al final', () => {
+    const campos = CAMPOS_EXTRAIDOS.map((c) => c.campo)
+    expect(campos.indexOf(CAMPO_RESUMEN_EN)).toBe(campos.indexOf(CAMPO_RESUMEN) + 1)
+    expect(campos.indexOf(CAMPO_PALABRAS_EN)).toBe(campos.indexOf(CAMPO_PALABRAS) + 1)
+    expect(campos[campos.length - 1]).toBe(CAMPO_INDICE)
+  })
+
+  it('valorDe lee y establecerValor edita los campos nuevos', () => {
+    const ficha = fichaCon([
+      { campo: CAMPO_INDICE, valor: 'PRESENTACIÓN iii\nRESUMEN v', pagina: 2, detectado: true },
+      { campo: CAMPO_RESUMEN_EN, valor: 'This research aimed to…', pagina: 4, detectado: true },
+      { campo: CAMPO_PALABRAS_EN, valor: ['Education', 'Culture'], pagina: 4, detectado: true },
+    ])
+    expect(valorDe(ficha, CAMPO_INDICE)).toContain('PRESENTACIÓN')
+    expect(valorDe(ficha, CAMPO_PALABRAS_EN)).toEqual(['Education', 'Culture'])
+    const copia = establecerValor(ficha, CAMPO_INDICE, 'Corregido')
+    expect(valorDe(copia, CAMPO_INDICE)).toBe('Corregido')
+    expect(valorDe(ficha, CAMPO_INDICE)).toContain('PRESENTACIÓN')
   })
 })
 

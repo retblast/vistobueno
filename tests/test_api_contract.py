@@ -1020,6 +1020,13 @@ class TestFichaDeposito:
         self._assert_extraido(por_campo["dc.date.issued"], True, str)
         assert por_campo["dc.date.issued"]["valor"] == "2026"
         self._assert_extraido(por_campo["escuela"], True, str)
+        # Resumen e índice de contenidos en inglés/índice (v1.16.0).
+        self._assert_extraido(por_campo["dc.description.abstract.en"], True, str)
+        assert por_campo["dc.description.abstract.en"]["valor"].startswith("abstract0")
+        self._assert_extraido(por_campo["dc.subject.en"], True, list)
+        assert por_campo["dc.subject.en"]["valor"] == ["keyword0", "keyword1", "keyword2"]
+        self._assert_extraido(por_campo["dc.description.tableofcontents"], True, str)
+        assert "\n" in por_campo["dc.description.tableofcontents"]["valor"]
         # Jurado: captura no confiable según el handover → sin dato.
         self._assert_extraido(por_campo["renati.juror"], False, type(None))
 

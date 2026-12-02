@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VistoBueno — rellenador del formulario de depósito UNT
 // @namespace    vistobueno
-// @version      1.2.5
+// @version      1.3.0
 // @description  Pre-llena el formulario oficial de depósito de DSpace (repositorio UNT) con la ficha de VistoBueno, registra el momento del clic en Depositar y pide al operador que confirme el ítem archivado. Protocolo 2: el archivo solo se registra con atestación explícita. Ver docs/CONTRATO_API.md.
 // @match        https://repositorio.unitru.edu.pe/*
 // @run-at       document-idle
@@ -30,6 +30,7 @@ const VBCompuertas = (() => {
 		resumen: 'textarea[name="dc.description.abstract"]',
 		palabrasClave: 'input[name="dc.subject"]',
 		anho: 'input#dc_date_issued_year',
+		indice: 'textarea[name="dc.description.tableofcontents"]',
 		dniAutorMeta: 'select[name="renati.author_QUALDROP_METADATA"]',
 		dniAutorValor: 'input[name="renati.author_QUALDROP_VALUE"]',
 		dniAsesorMeta: 'select[name="renati.advisor_QUALDROP_METADATA"]',
@@ -205,9 +206,18 @@ const VBMapeador = (() => {
 	}
 
 	function comoLista(valor) {
+		// Una lista de valores (palabras clave) puede llegar como TEXTO con
+		// saltos de línea: la pantalla de ficha muestra un valor por línea y
+		// el operador lo edita en un textarea, así que el valor vuelve como
+		// string. Sin partirlo, las dos palabras clave irían a una sola fila
+		// del formulario oficial.
 		if (valor === null || valor === undefined) return [];
 		if (Array.isArray(valor)) return valor.filter((v) => typeof v === "string" && v.trim());
-		return typeof valor === "string" && valor.trim() ? [valor] : [];
+		if (typeof valor !== "string") return [];
+		return valor
+			.split("\n")
+			.map((v) => v.trim())
+			.filter(Boolean);
 	}
 
 	function listaPosicional(valor) {
@@ -259,6 +269,7 @@ const VBMapeador = (() => {
 				campo: "título",
 				selector: selectores.titulo,
 				valor: titulo.trim(),
+				idioma: "spa",
 			});
 		} else {
 			omitidos.push("título");
@@ -307,27 +318,70 @@ const VBMapeador = (() => {
 		}
 
 		const resumen = valorExtraido(ficha, "dc.description.abstract");
+		const resumenEn = valorExtraido(ficha, "dc.description.abstract.en");
+		const resumenVals = [];
+		const resumenIdiomas = [];
 		if (typeof resumen === "string" && resumen.trim()) {
+			resumenVals.push(resumen.trim());
+			resumenIdiomas.push("spa");
+		}
+		if (typeof resumenEn === "string" && resumenEn.trim()) {
+			resumenVals.push(resumenEn.trim());
+			resumenIdiomas.push("eng");
+		}
+		if (resumenVals.length) {
 			operaciones.push({
 				tipo: "filas",
 				campo: "resumen",
 				selector: selectores.resumen,
-				valores: [resumen.trim()],
+				valores: resumenVals,
+				idiomas: resumenIdiomas,
 			});
 		} else {
 			omitidos.push("resumen");
 		}
 
+		// Palabras clave: el campo es repetible y CADA fila lleva su idioma
+		// (el formulario oficial tiene un selector de idioma por fila). Las
+		// palabras en español y en inglés van en la MISMA operación: si
+		// fueran dos, la segunda borraría las filas que escribió la primera
+		// (la conciliación de filas quita las sobrantes).
 		const palabras = comoLista(valorExtraido(ficha, "dc.subject"));
-		if (palabras.length) {
+		const palabrasEn = comoLista(valorExtraido(ficha, "dc.subject.en"));
+		const palabrasVals = palabras.concat(palabrasEn);
+		if (palabrasVals.length) {
 			operaciones.push({
 				tipo: "filas",
 				campo: "palabras clave",
 				selector: selectores.palabrasClave,
-				valores: palabras,
+				valores: palabrasVals,
+				idiomas: palabras
+					.map(function () {
+						return "spa";
+					})
+					.concat(
+						palabrasEn.map(function () {
+							return "eng";
+						})
+					),
 			});
 		} else {
 			omitidos.push("palabras clave");
+		}
+
+		// Índice de contenidos: campo NO repetible del formulario oficial
+		// (un solo textarea). El valor son varias líneas (una por entrada).
+		const indice = valorExtraido(ficha, "dc.description.tableofcontents");
+		if (typeof indice === "string" && indice.trim()) {
+			operaciones.push({
+				tipo: "texto",
+				campo: "índice de contenidos",
+				selector: selectores.indice,
+				valor: indice.trim(),
+				idioma: "spa",
+			});
+		} else {
+			omitidos.push("índice de contenidos");
 		}
 
 		// Solo el AÑO del campo de fecha: día y mes son widgets de solo
@@ -556,7 +610,38 @@ const VBEjecutor = (() => {
 		if (_valorDe(el) !== op.valor) {
 			return { ok: false, detalle: "el control no conservó el valor escrito" };
 		}
+		// Idioma opcional: se fija solo si el select está vacío (nunca se
+		// pisa la elección del operador).
+		if (!_fijarIdioma(doc, el, op.idioma)) {
+			return {
+				ok: false,
+				detalle: "el selector de idioma no ofrece la opción " + op.idioma,
+			};
+		}
 		return { ok: true, detalle: "" };
+	}
+
+	function _selectIdiomaDe(el) {
+		// El selector de idioma vive en la MISMA fila del formulario
+		// (`div.col-xs-2 select` junto al input o textarea).
+		if (!el || !el.closest) return null;
+		const fila = el.closest(".form-row");
+		return fila ? fila.querySelector("div.col-xs-2 select") : null;
+	}
+
+	function _fijarIdioma(doc, el, idioma) {
+		if (!idioma || !el) return true;
+		const select = _selectIdiomaDe(el);
+		if (!select) return true; // no hay select de lenguaje → dejarlo.
+		const actual = select.value;
+		if (actual && actual.trim() !== "") return true; // operador ya eligió → no se pisa.
+		const existe = Array.from(select.options || []).some(function (opcion) {
+			return opcion.value === idioma;
+		});
+		if (!existe) return false; // el selector no ofrece ese idioma → se avisa.
+		select.value = idioma;
+		_evento(doc, select, "change");
+		return true;
 	}
 
 	function _aplicarAnhoDesdeTexto(doc, op) {
@@ -659,6 +744,7 @@ const VBEjecutor = (() => {
 		let aplicadas = 0;
 		const sinDato = [];
 		const sinFila = [];
+		const sinIdioma = [];
 		for (let i = 0; i < necesarios; i++) {
 			const valor = valores[i];
 			if (valor === null || valor === undefined || valor === "") {
@@ -681,6 +767,11 @@ const VBEjecutor = (() => {
 			}
 			_ponerTexto(doc, filas[i], valor);
 			if (_valorDe(filas[i]) === valor) aplicadas++;
+			// Idioma opcional por fila: se fija solo si el selector está
+			// vacío (el operador puede haber elegido otro).
+			if (op.idiomas && op.idiomas[i] && !_fijarIdioma(doc, filas[i], op.idiomas[i])) {
+				sinIdioma.push(i + 1);
+			}
 		}
 		if (aplicadas !== necesarios - sinDato.length - sinFila.length) {
 			return { ok: false, detalle: "una fila no conservó el valor escrito" };
@@ -689,6 +780,14 @@ const VBEjecutor = (() => {
 			return {
 				ok: false,
 				detalle: "no se pudo agregar la fila " + sinFila.join(", "),
+			};
+		}
+		if (sinIdioma.length) {
+			return {
+				ok: false,
+				detalle:
+					"el selector de idioma no ofrece la opción del dato en la fila " +
+					sinIdioma.join(", "),
 			};
 		}
 		return {

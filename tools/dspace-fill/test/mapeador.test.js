@@ -14,7 +14,10 @@ function fichaCompleta() {
 			{ campo: "dc.contributor.author", valor: ["Cerna Vidal Kassiel", "Varas Vega Cinthya"], pagina: 1, detectado: true },
 			{ campo: "dc.contributor.advisor", valor: "Ms. Ada Lovelace", pagina: 1, detectado: true },
 			{ campo: "dc.description.abstract", valor: "Resumen del trabajo.", pagina: 3, detectado: true },
+			{ campo: "dc.description.abstract.en", valor: "Abstract of the work.", pagina: 3, detectado: true },
 			{ campo: "dc.subject", valor: ["títeres", "lectura"], pagina: 3, detectado: true },
+			{ campo: "dc.subject.en", valor: ["puppets", "reading"], pagina: 3, detectado: true },
+			{ campo: "dc.description.tableofcontents", valor: "RESUMEN v\nINTRODUCCIÓN 11", pagina: 4, detectado: true },
 			{ campo: "dc.date.issued", valor: "2026", pagina: null, detectado: true },
 			{ campo: "escuela", valor: "Educación Primaria", pagina: 1, detectado: true },
 			{ campo: "renati.juror", valor: null, pagina: null, detectado: false },
@@ -36,7 +39,8 @@ test("ficha completa produce el plan con todas las operaciones", () => {
 		"filas", // autores
 		"filas", // asesor (campo repetible del formulario)
 		"filas", // resumen (campo repetible del formulario)
-		"filas", // palabras clave
+		"filas", // palabras clave (campo repetible del formulario)
+		"texto", // índice de contenidos (campo único)
 		"texto", // año
 		"qualdrop", // DNI autor
 		"qualdrop", // DNI asesor
@@ -56,6 +60,7 @@ test("cada operación identifica el campo para el resumen", () => {
 		"asesor",
 		"resumen",
 		"palabras clave",
+		"índice de contenidos",
 		"año de emisión",
 		"DNI del autor",
 		"DNI del asesor",
@@ -76,7 +81,65 @@ test("los autores y las palabras clave van como filas alineadas", () => {
 	const autores = plan.operaciones.find((op) => op.selector === SELECTORES.autores);
 	assert.deepStrictEqual(autores.valores, ["Cerna Vidal Kassiel", "Varas Vega Cinthya"]);
 	const palabras = plan.operaciones.find((op) => op.selector === SELECTORES.palabrasClave);
+	// Español primero, inglés después: el orden de las filas es el del
+	// formulario y cada fila lleva su idioma.
+	assert.deepStrictEqual(palabras.valores, ["títeres", "lectura", "puppets", "reading"]);
+	assert.deepStrictEqual(palabras.idiomas, ["spa", "spa", "eng", "eng"]);
+});
+
+// El idioma de cada fila del campo repetible: el resumen y las palabras
+// clave viajan en español e inglés, con una fila por versión.
+test("el resumen español e inglés van en la misma operación con su idioma", () => {
+	const plan = VBMapeador.construirPlan(fichaCompleta(), SELECTORES);
+	const resumen = plan.operaciones.find((op) => op.selector === SELECTORES.resumen);
+	assert.strictEqual(resumen.tipo, "filas");
+	assert.deepStrictEqual(resumen.valores, ["Resumen del trabajo.", "Abstract of the work."]);
+	assert.deepStrictEqual(resumen.idiomas, ["spa", "eng"]);
+});
+
+test("las palabras clave van en UNA operación: dos se pisarían entre sí", () => {
+	const plan = VBMapeador.construirPlan(fichaCompleta(), SELECTORES);
+	const ops = plan.operaciones.filter((op) => op.selector === SELECTORES.palabrasClave);
+	assert.strictEqual(ops.length, 1);
+});
+
+test("las palabras clave editadas en la pantalla llegan como texto y se parten por línea", () => {
+	// El textarea de la pantalla de ficha devuelve un string con un valor
+	// por línea. Sin partirlo, las cuatro palabras clave irían a dos filas
+	// del formulario oficial y con el idioma equivocado.
+	const ficha = fichaCompleta();
+	ficha.extraidos.find((e) => e.campo === "dc.subject").valor = "títeres\nlectura";
+	ficha.extraidos.find((e) => e.campo === "dc.subject.en").valor = "puppets\nreading";
+	const plan = VBMapeador.construirPlan(ficha, SELECTORES);
+	const palabras = plan.operaciones.find((op) => op.selector === SELECTORES.palabrasClave);
+	assert.deepStrictEqual(palabras.valores, ["títeres", "lectura", "puppets", "reading"]);
+	assert.deepStrictEqual(palabras.idiomas, ["spa", "spa", "eng", "eng"]);
+});
+
+test("sin palabras clave en inglés el idioma de las filas es español", () => {
+	const ficha = fichaCompleta();
+	ficha.extraidos.find((e) => e.campo === "dc.subject.en").valor = [];
+	const plan = VBMapeador.construirPlan(ficha, SELECTORES);
+	const palabras = plan.operaciones.find((op) => op.selector === SELECTORES.palabrasClave);
 	assert.deepStrictEqual(palabras.valores, ["títeres", "lectura"]);
+	assert.deepStrictEqual(palabras.idiomas, ["spa", "spa"]);
+});
+
+test("el índice de contenidos va a su textarea con idioma español", () => {
+	const plan = VBMapeador.construirPlan(fichaCompleta(), SELECTORES);
+	const indice = plan.operaciones.find((op) => op.selector === SELECTORES.indice);
+	assert.strictEqual(indice.tipo, "texto");
+	assert.strictEqual(indice.campo, "índice de contenidos");
+	assert.strictEqual(indice.valor, "RESUMEN v\nINTRODUCCIÓN 11");
+	assert.strictEqual(indice.idioma, "spa");
+});
+
+test("sin índice capturado se omite con nombre legible", () => {
+	const ficha = fichaCompleta();
+	ficha.extraidos.find((e) => e.campo === "dc.description.tableofcontents").valor = null;
+	const plan = VBMapeador.construirPlan(ficha, SELECTORES);
+	assert.ok(plan.omitidos.includes("índice de contenidos"));
+	assert.ok(!plan.operaciones.some((op) => op.selector === SELECTORES.indice));
 });
 
 test("asesor y resumen se tratan como filas: una fila sobrante se puede quitar", () => {
@@ -170,6 +233,9 @@ test("listaPosicional conserva los huecos; comoLista los descarta", () => {
 	assert.deepStrictEqual(VBMapeador.listaPosicional(["", "B", ""]), ["", "B", ""]);
 	assert.deepStrictEqual(VBMapeador.listaPosicional(["", "B"]), ["", "B"]);
 	assert.deepStrictEqual(VBMapeador.comoLista(["", "B"]), ["B"]);
+	// Un texto con un valor por línea (así vuelve de la pantalla de ficha)
+	// se parte en una fila por valor.
+	assert.deepStrictEqual(VBMapeador.comoLista("a\nb"), ["a", "b"]);
 });
 
 test("ORCID extraído prevalece aun si está vacío o no fue detectado", () => {

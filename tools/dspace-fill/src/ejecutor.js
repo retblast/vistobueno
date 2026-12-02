@@ -89,7 +89,38 @@ const VBEjecutor = (() => {
 		if (_valorDe(el) !== op.valor) {
 			return { ok: false, detalle: "el control no conservó el valor escrito" };
 		}
+		// Idioma opcional: se fija solo si el select está vacío (nunca se
+		// pisa la elección del operador).
+		if (!_fijarIdioma(doc, el, op.idioma)) {
+			return {
+				ok: false,
+				detalle: "el selector de idioma no ofrece la opción " + op.idioma,
+			};
+		}
 		return { ok: true, detalle: "" };
+	}
+
+	function _selectIdiomaDe(el) {
+		// El selector de idioma vive en la MISMA fila del formulario
+		// (`div.col-xs-2 select` junto al input o textarea).
+		if (!el || !el.closest) return null;
+		const fila = el.closest(".form-row");
+		return fila ? fila.querySelector("div.col-xs-2 select") : null;
+	}
+
+	function _fijarIdioma(doc, el, idioma) {
+		if (!idioma || !el) return true;
+		const select = _selectIdiomaDe(el);
+		if (!select) return true; // no hay select de lenguaje → dejarlo.
+		const actual = select.value;
+		if (actual && actual.trim() !== "") return true; // operador ya eligió → no se pisa.
+		const existe = Array.from(select.options || []).some(function (opcion) {
+			return opcion.value === idioma;
+		});
+		if (!existe) return false; // el selector no ofrece ese idioma → se avisa.
+		select.value = idioma;
+		_evento(doc, select, "change");
+		return true;
 	}
 
 	function _aplicarAnhoDesdeTexto(doc, op) {
@@ -192,6 +223,7 @@ const VBEjecutor = (() => {
 		let aplicadas = 0;
 		const sinDato = [];
 		const sinFila = [];
+		const sinIdioma = [];
 		for (let i = 0; i < necesarios; i++) {
 			const valor = valores[i];
 			if (valor === null || valor === undefined || valor === "") {
@@ -214,6 +246,11 @@ const VBEjecutor = (() => {
 			}
 			_ponerTexto(doc, filas[i], valor);
 			if (_valorDe(filas[i]) === valor) aplicadas++;
+			// Idioma opcional por fila: se fija solo si el selector está
+			// vacío (el operador puede haber elegido otro).
+			if (op.idiomas && op.idiomas[i] && !_fijarIdioma(doc, filas[i], op.idiomas[i])) {
+				sinIdioma.push(i + 1);
+			}
 		}
 		if (aplicadas !== necesarios - sinDato.length - sinFila.length) {
 			return { ok: false, detalle: "una fila no conservó el valor escrito" };
@@ -222,6 +259,14 @@ const VBEjecutor = (() => {
 			return {
 				ok: false,
 				detalle: "no se pudo agregar la fila " + sinFila.join(", "),
+			};
+		}
+		if (sinIdioma.length) {
+			return {
+				ok: false,
+				detalle:
+					"el selector de idioma no ofrece la opción del dato en la fila " +
+					sinIdioma.join(", "),
 			};
 		}
 		return {

@@ -9,7 +9,7 @@
 (lógica de flujo pura), con cobertura en `frontend/src/ficha.test.js`.
 La integración con la identidad del trámite se revisó el 2026-11-16 en el
 PR #95.
-**Contrato vigente**: `docs/CONTRATO_API.md` (v1.14.0). La SPA envía el token
+**Contrato vigente**: `docs/CONTRATO_API.md` (v1.16.0). La SPA envía el token
 compartido opcional (`VITE_API_TOKEN` → `X-VistoBueno-Token`) cuando está
 configurado; en loopback no hace falta.
 **Limitaciones conocidas del motor** (no de la UI): AUD-24 a AUD-27
@@ -41,6 +41,13 @@ La respuesta de `POST /validar` trae `ficha_deposito` **solo en verde**
 
 - `extraidos` (8 campos, editables — el operador corrige lo que el
   motor detectó):
+  > **Actualizado (2026-11-30, contrato v1.16.0):** la ficha publica
+  > **once** campos. Los tres que se sumaron son
+  > `dc.description.abstract.en`, `dc.subject.en` y
+  > `dc.description.tableofcontents`; la lista vigente está en
+  > `docs/CONTRATO_API.md` y en `frontend/src/ficha.js`
+  > (`CAMPOS_EXTRAIDOS`). La tabla de abajo es el pedido original.
+
   | Campo | Cómo llega | UI sugerida |
   |-------|-----------|-------------|
   | `dc.title` | texto completo (HOY llega con el prefijo "Título del trabajo de investigación:" — ver §6; el operador lo recorta) | input largo |

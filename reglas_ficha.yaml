@@ -7,11 +7,14 @@
 # como `dict[campo] = {"valor", "pagina", "detectado"}` (contrato de
 # `docs/HANDOVER_MOTOR_FICHA_DEPOSITO.md` §4).
 #
-# Claves que publica el motor (PLAN_FICHA §4.2 + decisión 2026-11-23):
+# Claves que publica el motor (PLAN_FICHA §4.2 + decisión 2026-11-23 +
+# ampliación 2026-11-30 del abstract en inglés, las palabras clave en
+# inglés y el índice de contenidos):
 # dc.title, dc.contributor.author, dc.contributor.advisor,
-# dc.description.abstract, dc.subject, dc.date.issued, escuela y
-# renati.advisor.orcid. `renati.juror` sigue sin capturarse (viabilidad
-# negativa del diseño 17) y la API lo publica como no detectado.
+# dc.description.abstract, dc.subject, dc.date.issued, escuela,
+# renati.advisor.orcid, dc.description.abstract.en, dc.subject.en y
+# dc.description.tableofcontents. `renati.juror` sigue sin capturarse
+# (viabilidad negativa del diseño 17) y la API lo publica como no detectado.
 #
 # No están en `reglas_unt.yaml` a propósito: allí cada regla debe tener una
 # mutación (tests/_mutations.py) y una captura read-only no tiene desvío
@@ -170,7 +173,9 @@ reglas:
     campo: dc.description.abstract
     modo: texto
     unir: true
-    filtro: ^(?!\s*palabras\s+clave)
+    # Excluye la línea de palabras clave (español o inglés) del resumen:
+    # hay tesis que repiten el «Keywords:» dentro del Resumen.
+    filtro: ^(?!\s*(?:palabras\s+clave|keywords))
     seccion:
       inicio: ^\s*resumen\s*$
 
@@ -193,3 +198,53 @@ reglas:
     quitar_sufijo: \s*\.\s*$
     seccion:
       inicio: ^\s*resumen\s*$
+
+- id: ficha_resumen_en
+  tipo: estructura
+  descripcion: Captura del resumen en inglés (dc.description.abstract.en)
+  valor_esperado: texto completo del abstract en inglés
+  severidad: warning
+  fuente: MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx
+  ubicacion: Sección Abstract (párr. 203-204)
+  cita: '"Es el resumen traducido por un especialista en idioma inglés."'
+  extraccion:
+    campo: dc.description.abstract.en
+    modo: texto
+    unir: true
+    # Excluye la línea de palabras clave (español o inglés) del resumen.
+    filtro: ^(?!\s*(?:palabras\s+clave|keywords))
+    seccion:
+      inicio: ^\s*abstract\s*$|^\s*abstract\b
+
+- id: ficha_palabras_clave_en
+  tipo: estructura
+  descripcion: Captura de las palabras clave en inglés (dc.subject.en)
+  valor_esperado: lista de palabras clave en inglés
+  severidad: warning
+  fuente: MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx
+  ubicacion: Sección Abstract (párr. 204)
+  cita: '"Es el resumen traducido por un especialista en idioma inglés."'
+  extraccion:
+    campo: dc.subject.en
+    modo: lista
+    etiqueta: keywords
+    separador: \s*[,;]\s*
+    filtro: ^\s*keywords
+    quitar_sufijo: \s*\.\s*$
+    seccion:
+      inicio: ^\s*abstract\s*$|^\s*abstract\b
+
+- id: ficha_indice
+  tipo: estructura
+  descripcion: Captura del índice de contenidos (dc.description.tableofcontents)
+  valor_esperado: una línea por entrada del índice
+  severidad: warning
+  fuente: MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx
+  ubicacion: 'Índice de contenidos (párr. 194-195)'
+  cita: '"Índice de contenidos: Lista estructurada de los segmentos que integran la investigación, según orden de presentación."'
+  extraccion:
+    campo: dc.description.tableofcontents
+    # `modo: indice` lee el índice de contenidos del DOCX y publica una
+    # línea por entrada (título + página). No acepta otras claves de
+    # `extraccion`: el linter lo rechaza.
+    modo: indice

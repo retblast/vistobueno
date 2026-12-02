@@ -3,15 +3,65 @@
      que el DOM real (evidencia: captura del formulario oficial), sin PII
      y sin Angular — se commitea para CI. El combobox de derechos se deja
      SIN opciones para probar el fallo visible (el caso "el listbox no
-     coopera → el operador selecciona a mano"). -->
+     coopera → el operador selecciona a mano").
+
+     Los campos con metadato de idioma (dc.title, dc.description.abstract,
+     dc.subject y dc.description.tableofcontents) replican la fila real:
+     el control en `div.col` y el selector de idioma en `div.col-xs-2`
+     dentro del MISMO `div.form-row`. -->
 <html>
 <body>
 	<form id="editSubmissionForm">
-		<input type="text" name="dc.title" id="10_array-0-dc_title">
+		<div class="form-row">
+			<div class="col">
+				<input type="text" name="dc.title" id="10_array-0-dc_title">
+			</div>
+			<div class="col-xs-2">
+				<select class="form-control">
+					<option value="">N/A</option>
+					<option value="spa">Español</option>
+					<option value="eng">Inglés</option>
+				</select>
+			</div>
+		</div>
 		<input type="text" name="dc.contributor.author" id="11_array-0-dc_contributor_author">
 		<input type="text" name="dc.contributor.advisor" id="15_array-0-dc_contributor_advisor">
-		<textarea name="dc.description.abstract" id="37_array-0-dc_description_abstract"></textarea>
-		<input type="text" name="dc.subject" id="43_array-0-dc_subject">
+		<div class="form-row">
+			<div class="col">
+				<textarea name="dc.description.abstract" id="37_array-0-dc_description_abstract"></textarea>
+			</div>
+			<div class="col-xs-2">
+				<select class="form-control">
+					<option value="">N/A</option>
+					<option value="spa">Español</option>
+					<option value="eng">Inglés</option>
+				</select>
+			</div>
+		</div>
+		<div class="form-row">
+			<div class="col">
+				<input type="text" name="dc.subject" id="43_array-0-dc_subject">
+			</div>
+			<div class="col-xs-2">
+				<select class="form-control">
+					<option value="">N/A</option>
+					<option value="spa">Español</option>
+					<option value="eng">Inglés</option>
+				</select>
+			</div>
+		</div>
+		<div class="form-row">
+			<div class="col">
+				<textarea name="dc.description.tableofcontents" id="dc_description_tableofcontents"></textarea>
+			</div>
+			<div class="col-xs-2">
+				<select class="form-control">
+					<option value="">N/A</option>
+					<option value="spa">Español</option>
+					<option value="eng">Inglés</option>
+				</select>
+			</div>
+		</div>
 
 		<select name="renati.author_QUALDROP_METADATA" id="13_array-0-renati_author_QUALDROP_METADATA">
 			<option value="0: renati.author.dni">DNI</option>

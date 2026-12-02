@@ -29,6 +29,7 @@ function fichaCompleta() {
 			{ campo: "dc.contributor.advisor", valor: "Ms. Ada Lovelace", pagina: 1, detectado: true },
 			{ campo: "dc.description.abstract", valor: "Resumen del trabajo.", pagina: 3, detectado: true },
 			{ campo: "dc.subject", valor: ["títeres", "lectura"], pagina: 3, detectado: true },
+			{ campo: "dc.description.tableofcontents", valor: "RESUMEN v\nINTRODUCCIÓN 11", pagina: 4, detectado: true },
 			{ campo: "dc.date.issued", valor: "2026", pagina: null, detectado: true },
 		],
 		manuales: [
@@ -38,6 +39,18 @@ function fichaCompleta() {
 			{ campo: "renati.advisor.orcid", valor: "0000-0002-1825-0097" },
 		],
 	};
+}
+
+// Ficha con la versión en inglés del resumen y de las palabras clave:
+// el formulario oficial espera una fila por versión, cada una con su
+// selector de idioma.
+function fichaBilingue() {
+	const ficha = fichaCompleta();
+	ficha.extraidos.push(
+		{ campo: "dc.description.abstract.en", valor: "Abstract of the work.", pagina: 3, detectado: true },
+		{ campo: "dc.subject.en", valor: ["puppets", "reading"], pagina: 3, detectado: true }
+	);
+	return ficha;
 }
 
 // Dormir inmediato: el combobox no renderiza opciones en el fixture, así
@@ -56,6 +69,95 @@ test("el plan llena los campos de texto del formulario", async () => {
 	assert.strictEqual(doc.querySelector(SELECTORES.resumen).value, "Resumen del trabajo.");
 	assert.strictEqual(doc.querySelector(SELECTORES.anho).value, "2026");
 	assert.strictEqual(doc.querySelector(SELECTORES.orcidAsesor).value, "0000-0002-1825-0097");
+});
+
+// ---------------------------------------------------------------------------
+// Idioma por fila (el formulario oficial trae un selector de idioma en la
+// misma fila del campo: `div.col-xs-2 select`)
+// ---------------------------------------------------------------------------
+
+function idiomaDe(doc, selector) {
+	const el = doc.querySelector(selector);
+	const fila = el.closest(".form-row");
+	const select = fila ? fila.querySelector("div.col-xs-2 select") : null;
+	return select ? select.value : null;
+}
+
+test("el idioma se fija cuando el selector está vacío", async () => {
+	const dom = domFormulario();
+	const doc = dom.window.document;
+	const plan = VBMapeador.construirPlan(fichaCompleta(), SELECTORES);
+
+	await VBEjecutor.aplicarPlan(doc, plan, { dormir: dormirRapido });
+
+	assert.strictEqual(idiomaDe(doc, SELECTORES.titulo), "spa");
+	assert.strictEqual(idiomaDe(doc, SELECTORES.resumen), "spa");
+	assert.strictEqual(idiomaDe(doc, SELECTORES.palabrasClave), "spa");
+});
+
+test("la elección del operador no se pisa", async () => {
+	const dom = domFormulario();
+	const doc = dom.window.document;
+	// El operador ya eligió el idioma del título a mano.
+	const fila = doc.querySelector(SELECTORES.titulo).closest(".form-row");
+	fila.querySelector("div.col-xs-2 select").value = "eng";
+	const plan = VBMapeador.construirPlan(fichaCompleta(), SELECTORES);
+
+	await VBEjecutor.aplicarPlan(doc, plan, { dormir: dormirRapido });
+
+	assert.strictEqual(idiomaDe(doc, SELECTORES.titulo), "eng");
+});
+
+test("un control sin selector de idioma se rellena igual", async () => {
+	// Versión del formulario sin el selector de idioma: el relleno no
+	// falla por eso (el dato es el texto).
+	const dom = new JSDOM(`<!doctype html><html><body>
+		<div class="form-row"><div class="col">
+			<input type="text" name="dc.title">
+		</div></div>
+	</body></html>`);
+	const doc = dom.window.document;
+	const plan = {
+		operaciones: [
+			{ tipo: "texto", campo: "título", selector: 'input[name="dc.title"]', valor: "Tesis", idioma: "spa" },
+		],
+		omitidos: [],
+	};
+	const resumen = await VBEjecutor.aplicarPlan(doc, plan, { dormir: dormirRapido });
+
+	assert.deepStrictEqual(resumen.fallidos, []);
+	assert.strictEqual(doc.querySelector('input[name="dc.title"]').value, "Tesis");
+});
+
+test("un selector sin la opción del idioma se reporta (fallo visible)", async () => {
+	const dom = new JSDOM(`<!doctype html><html><body>
+		<div class="form-row"><div class="col">
+			<input type="text" name="dc.title">
+		</div><div class="col-xs-2"><select><option value="">N/A</option></select></div></div>
+	</body></html>`);
+	const doc = dom.window.document;
+	const plan = {
+		operaciones: [
+			{ tipo: "texto", campo: "título", selector: 'input[name="dc.title"]', valor: "Tesis", idioma: "spa" },
+		],
+		omitidos: [],
+	};
+	const resumen = await VBEjecutor.aplicarPlan(doc, plan, { dormir: dormirRapido });
+
+	assert.deepStrictEqual(resumen.fallidos, ["título"]);
+	assert.match(resumen.detalle[0].detalle, /idioma/);
+});
+
+test("el índice de contenidos se escribe en su textarea", async () => {
+	const dom = domFormulario();
+	const doc = dom.window.document;
+	const plan = VBMapeador.construirPlan(fichaCompleta(), SELECTORES);
+
+	await VBEjecutor.aplicarPlan(doc, plan, { dormir: dormirRapido });
+
+	const indice = doc.querySelector(SELECTORES.indice);
+	assert.strictEqual(indice.value, "RESUMEN v\nINTRODUCCIÓN 11");
+	assert.strictEqual(idiomaDe(doc, SELECTORES.indice), "spa");
 });
 
 test("las filas repetidas se llenan por índice (autores y palabras)", async () => {
@@ -316,6 +418,47 @@ test("con render asíncrono los DNI de los dos autores quedan alineados", async 
 		doc.querySelectorAll('select[name="renati.author_QUALDROP_METADATA"]')
 	).map((el) => el.value);
 	assert.deepStrictEqual(metas, ["0: renati.author.dni", "0: renati.author.dni"]);
+});
+
+test("el resumen en inglés queda en su fila con el idioma inglés", async () => {
+	const dom = domFormularioReal();
+	const doc = dom.window.document;
+	const plan = VBMapeador.construirPlan(fichaBilingue(), SELECTORES);
+
+	const resumen = await VBEjecutor.aplicarPlan(doc, plan, { dormir: dormirReal });
+
+	assert.ok(resumen.exitosos.includes("resumen"), "el resumen bilingüe no se llenó");
+	const filas = Array.from(doc.querySelectorAll('textarea[name="dc.description.abstract"]'));
+	assert.deepStrictEqual(
+		filas.map((el) => el.value),
+		["Resumen del trabajo.", "Abstract of the work."]
+	);
+	// Cada fila lleva su propio selector de idioma.
+	const idiomas = filas.map((el) => {
+		const select = el.closest(".form-row").querySelector("div.col-xs-2 select");
+		return select.value;
+	});
+	assert.deepStrictEqual(idiomas, ["spa", "eng"]);
+});
+
+test("las palabras clave en español e inglés quedan en filas con su idioma", async () => {
+	const dom = domFormularioReal();
+	const doc = dom.window.document;
+	const plan = VBMapeador.construirPlan(fichaBilingue(), SELECTORES);
+
+	const resumen = await VBEjecutor.aplicarPlan(doc, plan, { dormir: dormirReal });
+
+	assert.ok(resumen.exitosos.includes("palabras clave"), "las palabras clave bilingües no se llenaron");
+	const filas = Array.from(doc.querySelectorAll('input[name="dc.subject"]'));
+	assert.deepStrictEqual(
+		filas.map((el) => el.value),
+		["títeres", "lectura", "puppets", "reading"]
+	);
+	const idiomas = filas.map((el) => {
+		const select = el.closest(".form-row").querySelector("div.col-xs-2 select");
+		return select.value;
+	});
+	assert.deepStrictEqual(idiomas, ["spa", "spa", "eng", "eng"]);
 });
 
 // ---------------------------------------------------------------------------

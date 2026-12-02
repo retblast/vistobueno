@@ -29,8 +29,11 @@ completo que encontraron**, con su página.
 | Autores | `dc.contributor.author` | `caratula_autores_*` | Sin cambio: lista de nombres |
 | Asesor | `dc.contributor.advisor` | regla de asesor en carátula | Sin cambio, salvo el recorte del ORCID pegado (2026-11-23) |
 | ORCID del asesor | `renati.advisor.orcid` | carátula, etiqueta del asesor | La API publica el valor normalizado en la ficha verde y comprueba el checksum (RN-09). |
-| Resumen | `dc.description.abstract` | `resumen_longitud` | Sin cambio: texto completo |
+| Resumen | `dc.description.abstract` | `resumen_longitud` | Sin cambio: texto completo, sin la línea de palabras clave (en español o en inglés) |
+| Resumen en inglés | `dc.description.abstract.en` | sección «Abstract» del DOCX | Captura nueva (2026-11-30): texto del abstract, sin la línea de palabras clave |
 | Palabras clave | `dc.subject` | `palabras_clave_minimo` | Sin cambio: lista de entradas |
+| Palabras clave en inglés | `dc.subject.en` | línea «Keywords» del Abstract | Captura nueva (2026-11-30): lista de entradas |
+| Índice de contenidos | `dc.description.tableofcontents` | índice del DOCX | Captura nueva (2026-11-30): una línea por entrada |
 | Año de emisión | `dc.date.issued` | — (sin regla hoy) | Detección nueva: año en carátula |
 | Escuela | columna ESCUELAS del registro (no es campo del formulario) | línea "ESCUELA ACADÉMICO PROFESIONAL DE…" de la carátula | La regla de carátula que la localiza (o detección trivial si no hay): texto igual que título |
 | Jurado | `renati.juror` (opcional) | firmas / anexo | **Pedido de viabilidad**: ¿los nombres del jurado salen de forma confiable de la sección de firmas, en plantillas y tesis reales? Si sí, campo opcional; si no, `detectado=false` y el operador lo teclea |
@@ -121,12 +124,19 @@ Cualquiera de las dos opciones debe permitir que `build_report()` (o el
 }
 ```
 
-Claves acordadas (actualizado 2026-11-24): `dc.title`,
+Claves acordadas (actualizado 2026-11-30): `dc.title`,
 `dc.contributor.author`, `dc.contributor.advisor`, `renati.advisor.orcid`,
-`dc.description.abstract`, `dc.subject`, `dc.date.issued`, `escuela` y
-`renati.juror` (opcional; hoy no se captura). Con eso, la API arma
-`ficha_deposito.extraidos[]` (PLAN_FICHA §5) sin parsear `found` ni inventar
-heurísticas por regla. Si un dato no aplica, `detectado: false`.
+`dc.description.abstract`, `dc.description.abstract.en`, `dc.subject`,
+`dc.subject.en`, `dc.description.tableofcontents`, `dc.date.issued`,
+`escuela` y `renati.juror` (opcional; hoy no se captura). Con eso, la API
+arma `ficha_deposito.extraidos[]` (PLAN_FICHA §5) sin parsear `found` ni
+inventar heurísticas por regla. Si un dato no aplica, `detectado: false`.
+
+> **Ampliación (2026-11-30):** tres capturas más —el abstract en inglés,
+> las palabras clave en inglés y el índice de contenidos— con el nuevo
+> modo `extraccion.modo: indice` para la última. El contrato de la API
+> sube a v1.16.0 (cambio aditivo: tres claves más en
+> `ficha_deposito.extraidos[]`).
 
 ## 5. Verificación que te pido
 
