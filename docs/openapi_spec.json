@@ -135,7 +135,7 @@
       },
       "get": {
         "summary": "Leer la ficha elegible para autorelleno",
-        "description": "El userscript lee aquí la ficha a rellenar, su `tramite_id` y la `revision` vigente. El 404 significa que no es elegible para autorelleno: la ranura está vacía, venció la ventana o ya se observó un ítem pendiente de confirmación. Una ficha retenida fuera de esa ventana se consulta por `GET /tramite`. Solo se sirve desde la máquina donde corre la app (loopback); si hay token configurado, exige el header 'X-VistoBueno-Token'.",
+        "description": "El userscript lee aquí la ficha a rellenar, su `tramite_id` y la `revision` vigente. El 404 significa que no es elegible para autorelleno: la ranura está vacía, venció la ventana o ya se observó o confirmó un ítem archivado. Una ficha retenida fuera de esa ventana se consulta por `GET /tramite`. Solo se sirve desde la máquina donde corre la app (loopback); si hay token configurado, exige el header 'X-VistoBueno-Token'.",
         "operationId": "leer_ficha_pendiente_ficha_pendiente_get",
         "responses": {
           "200": {

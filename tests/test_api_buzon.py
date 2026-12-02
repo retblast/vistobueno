@@ -14,7 +14,9 @@ Uso:
     pytest tests/test_api_buzon.py -v
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from threading import Barrier
 
 import pytest
 from conftest import CLIENTE
@@ -638,22 +640,54 @@ class TestBuzonEndpoints:
         )
         assert CLIENTE.get("/tramite").json()["tramite_id"] == segundo
 
-    def test_reintento_del_mismo_tramite_se_acepta(self):
+    def test_reintento_del_mismo_tramite_preserva_la_confirmacion(self):
         tramite_id = _publicar_ficha().json()["tramite_id"]
         assert _publicar_deposito(tramite_id).status_code == 204
-        segundo = CLIENTE.post(
-            "/deposito",
-            json=_cuerpo_deposito(
-                tramite_id,
-                handle=OTRO_HANDLE,
-                timestamp="2026-10-19T18:11:00",
-            ),
+        original = CLIENTE.get("/deposito").json()
+        assert _publicar_deposito(tramite_id).status_code == 204
+        otro = _cuerpo_deposito(tramite_id, handle=OTRO_HANDLE)
+        otra_hora = _cuerpo_deposito(tramite_id, timestamp="2026-10-19T18:11:00")
+        assert CLIENTE.post("/deposito", json=otro).status_code == 409
+        assert CLIENTE.post("/deposito", json=otra_hora).status_code == 422
+        assert CLIENTE.get("/deposito").json() == original
+
+    def test_dos_confirmaciones_concurrentes_solo_archivan_un_item(self):
+        tramite_id = _publicar_ficha().json()["tramite_id"]
+        inicio = Barrier(2)
+
+        def confirmar(handle):
+            inicio.wait(timeout=5)
+            respuesta = CLIENTE.post("/deposito", json=_cuerpo_deposito(tramite_id, handle=handle))
+            return respuesta.status_code, handle
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            resultados = sorted(executor.map(confirmar, (HANDLE, OTRO_HANDLE)))
+
+        assert [estado for estado, _ in resultados] == [204, 409]
+        assert CLIENTE.get("/deposito").json()["handle"] == resultados[0][1]
+
+    @pytest.mark.parametrize(
+        "hora", ["2026-10-19", "2026-02-30T18:10:00", "2026-10-19T18:10:00-05:60"]
+    )
+    def test_hora_invalida_no_bloquea_el_tramite(self, hora):
+        tramite_id = _publicar_ficha().json()["tramite_id"]
+        assert (
+            CLIENTE.post("/deposito", json=_cuerpo_deposito(tramite_id, timestamp=hora)).status_code
+            == 422
         )
-        assert segundo.status_code == 204
-        leido = CLIENTE.get("/deposito").json()
-        assert leido["tramite_id"] == tramite_id
-        assert leido["handle"] == OTRO_HANDLE
-        assert leido["timestamp"] == "2026-10-19T18:11:00"
+        datos = {
+            "tramite_id": tramite_id,
+            "handle": HANDLE,
+            "revision_esperada": 0,
+            "motivos": ["Título distinto"],
+            "timestamp": hora,
+        }
+        assert CLIENTE.post("/ficha-pendiente/inconsistencia", json=datos).status_code == 422
+        estado = CLIENTE.get("/tramite").json()
+        assert estado["deposito"] is None
+        assert estado["item_pendiente"] is None
+        assert estado["inconsistencia"] is None
+        assert _publicar_deposito(tramite_id).status_code == 204
 
 
 class TestVentanasTemporales:
@@ -833,6 +867,7 @@ class TestConciliacion:
         confirmado = CLIENTE.get("/tramite").json()
         assert confirmado["item_pendiente"] is None
         assert confirmado["deposito"]["timestamp"] == TIMESTAMP
+        assert CLIENTE.get("/ficha-pendiente").status_code == 404
 
     def test_correccion_previa_a_confirmacion(self, monkeypatch):
         """Autor canónico incorrecto → ítem corregido → conciliar → confirmar."""

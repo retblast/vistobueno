@@ -52,6 +52,10 @@ TTL_TRAMITE_POR_DEFECTO = 86400.0  # 24 horas
 # Handle institucional del Repositorio UNT. Se exige la forma completa:
 # un enlace a otro repositorio no identifica un ítem de esta institución.
 HANDLE_RE = re.compile(r"^https://hdl\.handle\.net/20\.500\.14414/\d+/?$")
+_HORA_RE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}"
+    r"(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?"
+)
 
 
 @dataclass(frozen=True)
@@ -137,6 +141,17 @@ class HandleInvalido(Exception):
 
 class ConfirmacionInvalida(Exception):
     """La escritura no declara una confirmación explícita del operador."""
+
+
+def _validar_hora_deposito(valor: object) -> str:
+    hora = valor.strip() if isinstance(valor, str) else ""
+    if not _HORA_RE.fullmatch(hora):
+        raise ConfirmacionInvalida("La hora del depósito debe ser una fecha y hora ISO 8601.")
+    try:
+        datetime.fromisoformat(hora)
+    except ValueError as e:
+        raise ConfirmacionInvalida("La fecha u hora del depósito no es válida.") from e
+    return hora
 
 
 def _normalizar(texto: str) -> str:
@@ -250,7 +265,11 @@ class Buzon:
         """True si la ficha se puede servir para rellenar el formulario."""
         if not self._retenido() or self._autofill_hasta is None:
             return False
-        return self._item_pendiente is None and self._ahora() <= self._autofill_hasta
+        return (
+            self._item_pendiente is None
+            and self._deposito is None
+            and self._ahora() <= self._autofill_hasta
+        )
 
     def _estado(self) -> EstadoTramite | None:
         """Arma la instantánea canónica; requiere lock."""
@@ -392,18 +411,12 @@ class Buzon:
             handle = datos.get("handle")
             if not isinstance(handle, str) or not HANDLE_RE.match(handle):
                 raise HandleInvalido("El handle no tiene la forma institucional esperada.")
-            timestamp = datos.get("timestamp")
-            if not isinstance(timestamp, str) or not timestamp.strip():
-                raise ConfirmacionInvalida(
-                    "Falta el momento del clic en Depositar; no se inventa una hora."
-                )
-            item = self._item_pendiente
-            if self._deposito is not None and revision != self._deposito["revision_confirmada"]:
-                item = self._deposito
+            timestamp = _validar_hora_deposito(datos.get("timestamp"))
+            item = self._deposito or self._item_pendiente
             if item is not None:
                 if handle != item["handle"]:
                     raise HandleNoCoincide("La confirmación apunta a otro ítem archivado.")
-                if item["timestamp"] is not None and timestamp.strip() != item["timestamp"]:
+                if timestamp != item["timestamp"]:
                     raise ConfirmacionInvalida(
                         "La confirmación debe conservar la hora del depósito."
                     )
@@ -448,6 +461,9 @@ class Buzon:
                         )
                     autores_verificados = True
 
+            if self._deposito is not None and revision == self._deposito["revision_confirmada"]:
+                return
+
             self._deposito = {
                 "tramite_id": self._tramite_id,
                 "handle": handle,
@@ -455,7 +471,7 @@ class Buzon:
                 "titulo_verificado": titulo_verificado,
                 "autores_observados": deepcopy(autores_observados),
                 "autores_verificados": autores_verificados,
-                "timestamp": timestamp.strip(),
+                "timestamp": timestamp,
                 "revision_confirmada": revision,
                 "confirmado_en": self._ahora().isoformat(),
                 "confirmado_por": "operador",
@@ -561,9 +577,7 @@ class Buzon:
                 raise ConfirmacionInvalida("La inconsistencia exige al menos un motivo.")
             if self._deposito is None:
                 hora_original = self._item_pendiente and self._item_pendiente["timestamp"]
-                hora = hora_original or timestamp
-                if not hora:
-                    raise ConfirmacionInvalida("Falta la hora original del clic en Depositar.")
+                hora = hora_original or _validar_hora_deposito(timestamp)
                 self._item_pendiente = {"handle": handle, "timestamp": hora}
             self._inconsistencia = {
                 "motivos": limpios,

@@ -217,7 +217,8 @@ curl -s http://127.0.0.1:8000/deposito
 - Si el título no coincide, el panel no deja confirmar y la API responde
   `409`. Use **«Reportar inconsistencia»**. En VistoBueno, pulse
   **«Corregir ficha del ítem»**, revise los datos y guarde el motivo.
-  Luego vuelva al mismo ítem y confirme desde el userscript 1.3.2 o posterior.
+  Luego vuelva a la pestaña del mismo ítem. El userscript 1.3.3
+  actualiza el panel para que pueda confirmar.
 - Si la página no publica autores, la confirmación queda con
   `autores_verificados: false`: el panel dice "autores no verificados",
   nunca "coinciden".
@@ -231,6 +232,9 @@ Desde la pantalla de la ficha, la descarga de constancia.
 Si salió de la ficha, vuelva a abrirla desde el reporte. Si cambió de
 pestaña o recargó la página, cargue el mismo DOCX en el mismo navegador.
 VistoBueno retoma el trámite si el servidor todavía lo conserva.
+Si se perdió la referencia del navegador, pulse **«Retomar trámite
+archivado»** desde la ficha. Compruebe el título y el handle que aparecen
+antes de continuar.
 Si aparece un aviso de reemplazo, termine y descargue el papeleo del
 trámite anterior antes de confirmar el reemplazo. Un reinicio del
 servidor vacía el buzón.

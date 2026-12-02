@@ -253,6 +253,63 @@ test("un título distinto bloquea la confirmación y ofrece reportar la inconsis
 	assert.strictEqual(posteos(peticiones, "/deposito").length, 0);
 });
 
+test("volver a la pestaña relee la ficha y ofrece confirmar el mismo ítem", async () => {
+	const titulo = "Título corregido en el ítem";
+	const html = ITEM_HTML.replace('content="' + TITULO_FICHA + '"', 'content="' + titulo + '"');
+	const envio = enviarValido();
+	const actualizado = tramiteVigente({
+		revision: 1,
+		item_pendiente: { handle: HANDLE, timestamp: envio.timestamp },
+	});
+	actualizado.ficha.extraidos.find((campo) => campo.campo === "dc.title").valor = titulo;
+	const { ventana, peticiones } = montarItem({
+		html,
+		envio,
+		respuestas: {
+			"GET /tramite": [
+				{ status: 200, body: tramiteVigente() },
+				{ status: 200, body: actualizado },
+				{ status: 200, body: { ...actualizado, confirmacion_vigente: true, deposito: actualizado.item_pendiente } },
+			],
+			"POST /ficha-pendiente/inconsistencia": { status: 204, body: "" },
+			"POST /deposito": { status: 204, body: "" },
+		},
+	});
+	await dormir(400);
+	ventana.document.getElementById("vb-inconsistencia").click();
+	assert.equal(ventana.document.getElementById("vb-panel"), null);
+	ventana.dispatchEvent(new ventana.Event("focus"));
+	const confirmar = ventana.document.getElementById("vb-confirmar");
+	assert.ok(confirmar && !confirmar.disabled);
+	confirmar.click();
+	const [confirmacion] = posteos(peticiones, "/deposito");
+	assert.equal(confirmacion.cuerpo.revision_esperada, 1);
+	assert.equal(confirmacion.cuerpo.handle, HANDLE);
+	assert.equal(confirmacion.cuerpo.timestamp, envio.timestamp);
+	ventana.dispatchEvent(new ventana.Event("focus"));
+	assert.equal(ventana.document.getElementById("vb-panel"), null);
+});
+
+test("el panel bloquea una inconsistencia retenida aunque el título coincida", async () => {
+	const envio = enviarValido();
+	const { ventana, peticiones } = montarItem({
+		envio,
+		respuestas: {
+			"GET /tramite": { status: 200, body: tramiteVigente({
+				item_pendiente: { handle: HANDLE, timestamp: envio.timestamp },
+				inconsistencia: { motivos: ["Título distinto"], revision: 0 },
+			}) },
+			"POST /deposito": { status: 204, body: "" },
+		},
+	});
+	await dormir(400);
+	const boton = ventana.document.getElementById("vb-confirmar");
+	assert.ok(boton && boton.disabled);
+	assert.match(ventana.document.getElementById("vb-panel").textContent, /inconsistencia pendiente/);
+	boton.click();
+	assert.equal(posteos(peticiones, "/deposito").length, 0);
+});
+
 test("un 409 relee el trámite y no reintenta la confirmación", async () => {
 	const { ventana, peticiones } = montarItem({
 		envio: enviarValido(),

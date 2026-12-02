@@ -256,7 +256,61 @@ async function leerFichaBuzon() {
 	console.log("  ✅ timestamp del clic en Depositar:", envio.timestamp);
 	console.log("  ✅ trámite del envío en curso:", envio.tramite_id);
 
-	// --- 3. Página del ítem: confirmación explícita del operador ---
+	// --- 3. Hallazgo 12: el botón flotante debe ser usable en una
+	// SEGUNDA carga de página (el fail-closed anterior lo ocultaba si
+	// el buzón cambió entre cargas). La ficha sigue en el buzón
+	// (última gana): el botón debe mostrar el título y rellenar al
+	// pulsarlo — el caso del operador que abre otra pestaña después.
+	const domTarde = await nuevaPagina("/mock/submit");
+	migrarLocalStorage(dom.window.localStorage, domTarde.window.localStorage);
+	ejecutarUserscript(domTarde);
+	const docTarde = domTarde.window.document;
+
+	await esperar(
+		() => docTarde.getElementById("vb-boton") !== null,
+		5000,
+		"el botón flotante no apareció en la segunda página (hallazgo 12)"
+	);
+	const textoBoton = docTarde.getElementById("vb-boton").textContent;
+	if (!textoBoton.includes("Rellenar")) {
+		throw new Error("❌ el botón flotante no dice 'Rellenar': " + textoBoton);
+	}
+	console.log("  ✅ botón flotante en la segunda página:", textoBoton.slice(0, 60));
+
+	// Pulsar el botón: debe re-consultar el buzón y rellenar. Se limpia
+	// el título antes del clic para que la espera dependa del clic y no
+	// del auto-relleno que ya ocurrió (la ficha sigue en el buzón).
+	docTarde.querySelector('input[name="dc.title"]').value = "";
+	docTarde.getElementById("vb-boton").click();
+	await esperar(
+		() => (docTarde.querySelector('input[name="dc.title"]') || {}).value !== "",
+		5000,
+		"el botón flotante no rellenó el formulario al pulsarlo (hallazgo 12)"
+	);
+	console.log("  ✅ relleno tras pulsar el botón en la segunda página (hallazgo 12 cerrado)");
+
+	// --- 4. Re-llenado: no pisa lo que corrigió el operador (PR #71, b1) ---
+	// Con el título ya coincidente, un nuevo "Rellenar" NO debe tocar los
+	// campos: el operador corrigió el asesor a mano y ese cambio se queda.
+	const asesorEditado = "Mag. Asesor Corregido A Mano";
+	const inputAsesor = docTarde.querySelector('input[name="dc.contributor.advisor"]');
+	inputAsesor.value = asesorEditado;
+	const timestampPrevio = JSON.parse(
+		domTarde.window.localStorage.getItem("vb:vb_envio") || "null"
+	);
+	docTarde.getElementById("vb-boton").click();
+	await dormir(600);
+	const asesorFinal = docTarde.querySelector('input[name="dc.contributor.advisor"]').value;
+	if (asesorFinal !== asesorEditado) {
+		throw new Error("❌ el re-llenado pisó la edición del operador: " + asesorFinal);
+	}
+	const envioTarde = JSON.parse(domTarde.window.localStorage.getItem("vb:vb_envio") || "null");
+	if (!envioTarde || envioTarde.timestamp !== (timestampPrevio && timestampPrevio.timestamp)) {
+		throw new Error("❌ el re-llenado borró el timestamp del clic en Depositar");
+	}
+	console.log("  ✅ re-llenado: conserva la edición del operador y el timestamp");
+
+	// --- 5. Página del ítem: confirmación explícita del operador ---
 	const domItem = await nuevaPagina("/items/mock-uuid-1");
 	migrarLocalStorage(dom.window.localStorage, domItem.window.localStorage);
 	const envioMigrado = domItem.window.localStorage.getItem("vb:vb_envio");
@@ -328,60 +382,6 @@ async function leerFichaBuzon() {
 	console.log("  ✅ handle confirmado por el operador:", deposito.handle);
 	console.log("  ✅ timestamp (hora del clic en Depositar):", deposito.timestamp);
 	console.log("  ✅ título observado:", tituloObservado);
-
-	// --- 4. Hallazgo 12: el botón flotante debe ser usable en una
-	// SEGUNDA carga de página (el fail-closed anterior lo ocultaba si
-	// el buzón cambió entre cargas). La ficha sigue en el buzón
-	// (última gana): el botón debe mostrar el título y rellenar al
-	// pulsarlo — el caso del operador que abre otra pestaña después.
-	const domTarde = await nuevaPagina("/mock/submit");
-	migrarLocalStorage(dom.window.localStorage, domTarde.window.localStorage);
-	ejecutarUserscript(domTarde);
-	const docTarde = domTarde.window.document;
-
-	await esperar(
-		() => docTarde.getElementById("vb-boton") !== null,
-		5000,
-		"el botón flotante no apareció en la segunda página (hallazgo 12)"
-	);
-	const textoBoton = docTarde.getElementById("vb-boton").textContent;
-	if (!textoBoton.includes("Rellenar")) {
-		throw new Error("❌ el botón flotante no dice 'Rellenar': " + textoBoton);
-	}
-	console.log("  ✅ botón flotante en la segunda página:", textoBoton.slice(0, 60));
-
-	// Pulsar el botón: debe re-consultar el buzón y rellenar. Se limpia
-	// el título antes del clic para que la espera dependa del clic y no
-	// del auto-relleno que ya ocurrió (la ficha sigue en el buzón).
-	docTarde.querySelector('input[name="dc.title"]').value = "";
-	docTarde.getElementById("vb-boton").click();
-	await esperar(
-		() => (docTarde.querySelector('input[name="dc.title"]') || {}).value !== "",
-		5000,
-		"el botón flotante no rellenó el formulario al pulsarlo (hallazgo 12)"
-	);
-	console.log("  ✅ relleno tras pulsar el botón en la segunda página (hallazgo 12 cerrado)");
-
-	// --- 5. Re-llenado: no pisa lo que corrigió el operador (PR #71, b1) ---
-	// Con el título ya coincidente, un nuevo "Rellenar" NO debe tocar los
-	// campos: el operador corrigió el asesor a mano y ese cambio se queda.
-	const asesorEditado = "Mag. Asesor Corregido A Mano";
-	const inputAsesor = docTarde.querySelector('input[name="dc.contributor.advisor"]');
-	inputAsesor.value = asesorEditado;
-	const timestampPrevio = JSON.parse(
-		domTarde.window.localStorage.getItem("vb:vb_envio") || "null"
-	);
-	docTarde.getElementById("vb-boton").click();
-	await dormir(600);
-	const asesorFinal = docTarde.querySelector('input[name="dc.contributor.advisor"]').value;
-	if (asesorFinal !== asesorEditado) {
-		throw new Error("❌ el re-llenado pisó la edición del operador: " + asesorFinal);
-	}
-	const envioTarde = JSON.parse(domTarde.window.localStorage.getItem("vb:vb_envio") || "null");
-	if (!envioTarde || envioTarde.timestamp !== (timestampPrevio && timestampPrevio.timestamp)) {
-		throw new Error("❌ el re-llenado borró el timestamp del clic en Depositar");
-	}
-	console.log("  ✅ re-llenado: conserva la edición del operador y el timestamp");
 
 	// --- 6. Dos autores: el "+" real agrega la fila y la llena (PR #71, M5) ---
 	// Se publica una ficha con dos autores (botón del mock) y se carga una
@@ -493,7 +493,41 @@ async function leerFichaBuzon() {
 
 	const domItemDos = await nuevaPagina("/items/mock-uuid-2");
 	migrarLocalStorage(domDos2.window.localStorage, domItemDos.window.localStorage);
+	const docItemDos = domItemDos.window.document;
+	await esperar(() => docItemDos.querySelector('meta[name="citation_title"]'), 5000,
+		"el ítem de dos autores no publicó el título");
+	const metaTitulo = docItemDos.querySelector('meta[name="citation_title"]');
+	const tituloArchivado = metaTitulo.content + " (edición revisada)";
+	metaTitulo.content = tituloArchivado;
 	ejecutarUserscript(domItemDos);
+	await esperar(() => docItemDos.getElementById("vb-inconsistencia"), 5000,
+		"el panel no ofreció reportar la diferencia de título");
+	if (!docItemDos.getElementById("vb-confirmar").disabled) {
+		throw new Error("❌ el panel permitió confirmar un título diferente");
+	}
+	docItemDos.getElementById("vb-inconsistencia").click();
+	let observado;
+	await esperar(async () => {
+		observado = await (await fetch(API + "/tramite")).json();
+		return observado.item_pendiente && !observado.deposito && observado.inconsistencia;
+	}, 5000, "la diferencia no quedó registrada antes de confirmar");
+	if (observado.item_pendiente.timestamp !== envioDos.timestamp) {
+		throw new Error("❌ la inconsistencia perdió la hora del clic en Depositar");
+	}
+	observado.ficha.extraidos.find((campo) => campo.campo === "dc.title").valor = tituloArchivado;
+	const correccion = await fetch(API + "/ficha-pendiente/reconciliar", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({
+			tramite_id: tramiteDos,
+			revision_esperada: observado.revision,
+			handle: observado.item_pendiente.handle,
+			ficha: observado.ficha,
+			motivo: "El título archivado es el correcto",
+		}),
+	});
+	if (!correccion.ok) throw new Error("❌ la conciliación devolvió HTTP " + correccion.status);
+	domItemDos.window.dispatchEvent(new domItemDos.window.Event("focus"));
 	await esperar(
 		() => {
 			const boton = domItemDos.window.document.getElementById("vb-confirmar");
@@ -514,6 +548,12 @@ async function leerFichaBuzon() {
 		"el depósito no se confirmó para el trámite vigente (dos autores)"
 	);
 	const depositoDos = await (await fetch(API + "/deposito")).json();
+	if (depositoDos.handle !== observado.item_pendiente.handle ||
+		depositoDos.timestamp !== envioDos.timestamp ||
+		depositoDos.revision_confirmada !== observado.revision + 1) {
+		throw new Error("❌ la confirmación no conservó el ítem y su hora tras conciliar");
+	}
+	console.log("  ✅ la diferencia se concilió y confirmó en la misma pestaña y con la hora original");
 	console.log("  ✅ depósito confirmado para el trámite vigente:", depositoDos.tramite_id);
 
 	console.log("OK");

@@ -39,8 +39,8 @@ test("el dist contiene los módulos y el wrapper", () => {
 	assert.ok(dist.includes("UserScript"));
 });
 
-test("el dist declara la versión 1.3.2 (conciliación antes de confirmar)", () => {
-	assert.match(dist, /@version\s+1\.3\.2/);
+test("el dist declara la versión 1.3.3 (actualización al volver a la pestaña)", () => {
+	assert.match(dist, /@version\s+1\.3\.3/);
 	assert.doesNotMatch(dist, /@version\s+1\.1\.0/);
 });
 

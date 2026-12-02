@@ -248,6 +248,29 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
     setAviso('Se canceló la espera. Puede volver al reporte y abrir esta ficha para retomar el trámite.')
   }
 
+  const retomarArchivado = async () => {
+    if (bloqueada) return
+    setOcupado(true)
+    setError(null)
+    setAviso(null)
+    try {
+      const tramite = await leerTramite(apiUrl, tokenBuzon, reemplazo?.tramiteId)
+      if (!tramite?.deposito && !tramite?.item_pendiente) {
+        setReemplazo(null)
+        setAviso('El buzón no tiene un trámite archivado disponible para retomar.')
+        return
+      }
+      limpiarEstadoDeposito()
+      setReemplazo(null)
+      mostrarTramite(tramite)
+      setAviso('Se abrió la ficha archivada del buzón. Revise el ítem antes de continuar.')
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+
   // Cotejo del título: si no coincide, el operador decide (nunca a ciegas).
   const tituloCoincideConFicha = useMemo(
     () => tituloCoincide(tituloDe(ficha), tituloRecibido),
@@ -573,6 +596,11 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
           >
             {fase === 'esperando' ? 'Esperando el depósito…' : 'Preparar depósito'}
           </button>
+          {fase === 'edicion' && (
+            <button type="button" className="btn-secundario" onClick={retomarArchivado} disabled={ocupado}>
+              Retomar trámite archivado
+            </button>
+          )}
         </div>
         {reemplazo && (
           <div className="aviso warn" role="alert">

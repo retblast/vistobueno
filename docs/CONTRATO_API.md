@@ -655,10 +655,13 @@ revisar la ficha actualizada. Una conciliación de otro trámite devuelve
 409 aunque coincida el número de revisión.
 Si se reporta una inconsistencia antes de la primera confirmación,
 `GET /tramite` devuelve `item_pendiente` con el handle y la hora original
-del clic. El trámite deja de ofrecer autorrelleno. La conciliación
+del clic. El trámite deja de ofrecer autorrelleno cuando registra un
+ítem observado o confirmado. La conciliación
 conserva el ítem y su hora, y la confirmación sigue siendo explícita.
 Al confirmar una ficha corregida, el servidor exige el handle y la hora
-retenidos.
+retenidos. La misma revisión admite un reintento con el mismo handle y
+hora. El servidor conserva la confirmación original y rechaza reintentos
+con otro handle o con otra hora.
 
 Si ya hay un ítem observado o confirmado, publicar devuelve 409 con
 `detail.codigo = "tramite_protegido"`, `tramite_id` y `handle`.

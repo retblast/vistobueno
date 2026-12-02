@@ -1662,7 +1662,7 @@ async def publicar_ficha_pendiente(
         "El userscript lee aquí la ficha a rellenar, su `tramite_id` y la "
         "`revision` vigente. El 404 significa que no es elegible para "
         "autorelleno: la ranura está vacía, venció la ventana o ya se observó "
-        "un ítem pendiente de confirmación. "
+        "o confirmó un ítem archivado. "
         "Una ficha retenida fuera de esa ventana se consulta por "
         "`GET /tramite`. Solo se sirve desde la máquina donde corre la app "
         "(loopback); si hay token configurado, exige el header "
@@ -1682,9 +1682,9 @@ async def leer_ficha_pendiente() -> FichaPendienteLeida:
             detail="Sin ficha pendiente: la ranura está vacía o venció la retención.",
         )
     if not estado.autofill_habil:
-        if estado.item_pendiente is not None:
+        if estado.item_pendiente is not None or estado.deposito is not None:
             raise HTTPException(
-                status_code=404, detail="Ya hay un ítem archivado pendiente de confirmación."
+                status_code=404, detail="Ya hay un ítem archivado asociado al trámite."
             )
         raise HTTPException(
             status_code=404,
@@ -1846,11 +1846,6 @@ async def leer_deposito_reportado() -> DepositoRecibido:
     dependencies=[Depends(verificar_acceso_local)],
 )
 async def marcar_inconsistencia(datos: InconsistenciaRequest) -> None:
-    try:
-        if datos.timestamp is not None:
-            _parsear_timestamp(datos.timestamp)
-    except ValueError as e:
-        raise HTTPException(status_code=422, detail="Hora del depósito inválida.") from e
     try:
         _BUZON.marcar_inconsistencia(
             tramite_id=datos.tramite_id,

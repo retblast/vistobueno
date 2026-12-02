@@ -64,10 +64,11 @@ function instalarApi({
   firmaLista = true,
   alterarTramite = (tramite) => tramite,
   archivado = null,
+  fichaRetenida = null,
 } = {}) {
   const llamadas = []
   let publicaciones = 0
-  let fichaPublicada = null
+  let fichaPublicada = fichaRetenida
   let revision = 0
   let vigente = true
   const retenidoHasta = new Date(Date.now() + 60 * 60 * 1000).toISOString()
@@ -373,6 +374,31 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
     fireEvent.click(reemplazar)
     await screen.findByText(/Ficha publicada en el buzón/)
     expect(llamadas.some(({ url }) => url === '/ficha-pendiente?reemplazar_tramite_id=tramite-anterior')).toBe(true)
+  })
+
+  it('retoma un ítem archivado sin referencia local ni datos manuales en la ficha nueva', async () => {
+    const fichaRetenida = establecerValor(FICHA, 'matricula', ['20339999'])
+    const llamadas = instalarApi({
+      fichaRetenida,
+      deposito: { handle: HANDLE, titulo: 'Estrategias ludicas para la motricidad', timestamp: TIMESTAMP },
+    })
+    const props = { data: REPORTE_VERDE, apiUrl: '', hashArchivo: 'otro-docx', onBack: () => {} }
+    const { container } = render(<FichaDeposito {...props} />)
+    expect(screen.getByRole('button', { name: 'Preparar depósito' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Retomar trámite archivado' }))
+    await screen.findByRole('button', { name: 'Aceptar depósito' })
+    expect(campoPorAutor(container, 'matricula')).toHaveValue('20339999')
+    expect(screen.getByText(HANDLE)).toBeTruthy()
+    expect(llamadas.every(({ url }) => url === '/tramite')).toBe(true)
+    expect(window.localStorage.getItem('vb-tramite')).toBeNull()
+  })
+
+  it('no retoma como archivada una ficha que todavía espera el envío', async () => {
+    instalarApi({ fichaRetenida: FICHA })
+    render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Retomar trámite archivado' }))
+    await screen.findByText(/no tiene un trámite archivado disponible/)
+    expect(screen.queryByRole('button', { name: 'Aceptar depósito' })).toBeNull()
   })
 
   it('corrige el ítem observado antes de la primera confirmación', async () => {

@@ -302,9 +302,9 @@ export const leerTramite = async (apiUrl, token, tramiteId) => {
   if (res.status === 404) return null
   if (!res.ok) throw new Error('No se pudo recuperar el trámite. Vuelva al reporte e inténtelo de nuevo.')
   const tramite = await res.json()
-  if (tramite?.tramite_id !== tramiteId) return null
+  if (!tramite?.tramite_id || (tramiteId && tramite.tramite_id !== tramiteId)) return null
   const deposito = tramite.deposito
-  if (deposito && (deposito.tramite_id !== tramiteId || !deposito.handle ||
+  if (deposito && (deposito.tramite_id !== tramite.tramite_id || !deposito.handle ||
       !timestampEsValido(deposito.timestamp))) {
     throw new Error('La confirmación devuelta no es válida para este trámite.')
   }
