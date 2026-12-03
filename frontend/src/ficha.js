@@ -127,6 +127,26 @@ export const listaDe = (ficha, campo) => {
   return []
 }
 
+export const actualizarAutores = (ficha, valor) => {
+  const editada = establecerValor(ficha, CAMPO_AUTORES, valor)
+  const anteriores = autoresDe(ficha).map(normalizar)
+  const nuevos = autoresDe(editada).map(normalizar)
+  if (anteriores.length === nuevos.length &&
+      anteriores.every((nombre, indice) => nombre === nuevos[indice])) return editada
+
+  // Solo se conserva un dato si el nombre identifica a un autor único
+  // en ambas listas. Una fila nueva o ambigua se completa a mano.
+  const indices = nuevos.map((nombre) => {
+    const indice = anteriores.indexOf(nombre)
+    return indice === anteriores.lastIndexOf(nombre) &&
+      nuevos.indexOf(nombre) === nuevos.lastIndexOf(nombre) ? indice : -1
+  })
+  return [CAMPO_MATRICULA, CAMPO_DNI_AUTOR].reduce((actual, campo) => {
+    const datos = listaDe(ficha, campo)
+    return establecerValor(actual, campo, indices.map((indice) => datos[indice] ?? ''))
+  }, editada)
+}
+
 // Cotejo de títulos: igualdad normalizada. La inclusión no identifica una
 // tesis: "Educación" también es parte de "Educación y cultura en otra
 // institución". Si falta alguno de los dos, no se puede cotejar.
@@ -165,12 +185,13 @@ export const faltantesDe = (ficha) => {
   if (autores.length === 0) faltantes.push('Faltan los autores.')
   for (const campo of [CAMPO_MATRICULA, CAMPO_DNI_AUTOR]) {
     const etiqueta = campo === CAMPO_MATRICULA ? 'matrícula(s)' : 'DNI(s) de autor'
-    const valores = listaDe(ficha, campo).filter(Boolean)
-    if (valores.length === 0) {
+    const valores = listaDe(ficha, campo)
+    const completos = valores.filter(Boolean).length
+    if (completos === 0) {
       faltantes.push(`Faltan ${etiqueta}.`)
-    } else if (autores.length > 0 && valores.length !== autores.length) {
+    } else if (autores.length > 0 && (valores.length !== autores.length || completos !== autores.length)) {
       faltantes.push(
-        `Faltan ${etiqueta}: hay ${autores.length} autor(es) y ${valores.length} valor(es) (una por autor).`
+        `Revise ${etiqueta}: hay ${autores.length} autor(es) y ${completos} valor(es) (una por autor).`
       )
     }
   }

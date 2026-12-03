@@ -247,6 +247,14 @@ Si la ficha muestra diferencias con el ítem archivado, use el mismo botón
 de corrección desde ese aviso. Mientras VistoBueno espera la reconfirmación,
 abra el ítem ya archivado desde DSpace.
 
+Al volver a la pestaña de VistoBueno, pulse **«Ver la fila (texto)»**
+para volver a mostrar la fila. VistoBueno verifica la revisión aceptada
+antes de generar o copiar el registro. Si el trámite cambió, revise la
+ficha actualizada y acepte de nuevo.
+Si cambia la lista de autores, revise la matrícula y el DNI de cada
+persona. VistoBueno conserva esos datos cuando puede identificar al
+mismo autor por su nombre y deja en blanco los casos ambiguos.
+
 **Esperado:** un `.docx` con el Modelo B y **ningún** MERGEFIELD sin
 reemplazar (el texto se ve como texto plano, no como campos de Word).
 

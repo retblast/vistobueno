@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CAMPOS_EXTRAIDOS,
   CAMPOS_MANUALES,
+  CAMPO_AUTORES,
   CAMPO_ORCID_ASESOR,
   TramiteProtegidoError,
   autoresDe,
+  actualizarAutores,
   conciliarFicha,
   construirCuerpoConstancia,
   construirCuerpoFilaRegistro,
@@ -117,7 +119,9 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
   }, [editada, fase, hashArchivo, ficha])
 
   const editar = useCallback((campo, valor) => {
-    setFicha((actual) => establecerValor(actual, campo, valor))
+    setFicha((actual) => campo === CAMPO_AUTORES
+      ? actualizarAutores(actual, valor)
+      : establecerValor(actual, campo, valor))
     setEditada(true)
   }, [])
 
@@ -277,23 +281,43 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
     [ficha, tituloRecibido]
   )
 
+  const verificarConfirmacionMostrada = async () => {
+    const tramite = await leerTramite(apiUrl, tokenBuzon, tramiteId)
+    if (tramite?.confirmacion_vigente && !tramite.inconsistencia &&
+        tramite.revision === tramiteMostrado?.revision &&
+        tramite.deposito?.revision_confirmada === tramiteMostrado?.deposito?.revision_confirmada &&
+        tramite.deposito?.handle === handle && tramite.deposito?.timestamp === timestamp) {
+      return true
+    }
+    setFilas([])
+    setCopiado(false)
+    setAviso(null)
+    if (!tramite) {
+      setFase('vencido')
+      throw new Error('El trámite ya no está disponible. Vuelva al reporte y compruebe el ítem en DSpace.')
+    }
+    mostrarTramite(tramite)
+    setAviso('El trámite cambió. Revise los datos actualizados antes de continuar.')
+    return false
+  }
+
+  useEffect(() => {
+    if (fase !== 'listo' || ocupado || filas.length === 0) return undefined
+    const revisarFila = () => {
+      // Otra pestaña pudo conciliar el trámite. La siguiente consulta valida la revisión.
+      setFilas([])
+      setCopiado(false)
+    }
+    window.addEventListener('focus', revisarFila)
+    return () => window.removeEventListener('focus', revisarFila)
+  }, [fase, filas.length, ocupado])
+
   const aceptar = async () => {
     if (fase !== 'recibido' || !tramiteMostrado || ocupado) return
     setOcupado(true)
     setError(null)
     try {
-      const tramite = await leerTramite(apiUrl, tokenBuzon, tramiteId)
-      if (!tramite) {
-        throw new Error('El trámite ya no está disponible. Vuelva al reporte y compruebe el ítem en DSpace.')
-      }
-      if (!tramite.confirmacion_vigente || tramite.inconsistencia ||
-          tramite.revision !== tramiteMostrado.revision ||
-          tramite.deposito?.revision_confirmada !== tramiteMostrado.deposito?.revision_confirmada ||
-          tramite.deposito?.handle !== handle || tramite.deposito?.timestamp !== timestamp) {
-        mostrarTramite(tramite)
-        setAviso('El trámite cambió. Revise los datos actualizados antes de continuar.')
-        return
-      }
+      if (!await verificarConfirmacionMostrada()) return
       setFase('listo')
       setAviso('Depósito aceptado. Ya puede descargar la constancia y la fila del registro.')
     } catch (e) {
@@ -353,50 +377,70 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
     setError('El título recibido no coincide con la ficha. No se usó el handle: revise la ficha y prepare de nuevo.')
   }
 
-  const descargar = async (indiceAutor, formato) => {
-    if (ocupado) return
-    if (!tramiteId) {
-      setError('No hay un trámite vigente para generar la constancia.')
-      return
-    }
+  const ejecutarPapeleo = async (accion) => {
+    if (ocupado || fase !== 'listo') return
     setOcupado(true)
     setError(null)
     try {
-      const cuerpo = construirCuerpoConstancia(ficha, handle, timestamp, indiceAutor, tramiteId)
-      await descargarConstancia(apiUrl, cuerpo, formato, tokenBuzon)
+      if (await verificarConfirmacionMostrada()) return await accion()
     } catch (e) {
+      setFilas([])
+      setCopiado(false)
       setError(e.message)
     } finally {
       setOcupado(false)
     }
   }
 
-  const generarFila = async (formato) => {
-    if (ocupado) return
-    if (!tramiteId) {
-      setError('No hay un trámite vigente para generar la fila del registro.')
-      return
-    }
-    setOcupado(true)
-    setError(null)
-    try {
-      const cuerpo = construirCuerpoFilaRegistro(ficha, handle, timestamp, tramiteId)
-      const resultado = await generarFilaRegistro(apiUrl, cuerpo, formato, tokenBuzon)
-      if (formato === 'json') setFilas(resultado)
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setOcupado(false)
-    }
+  const descargar = (indiceAutor, formato) => ejecutarPapeleo(() => {
+    const cuerpo = construirCuerpoConstancia(ficha, handle, timestamp, indiceAutor, tramiteId)
+    return descargarConstancia(apiUrl, cuerpo, formato, tokenBuzon)
+  })
+
+  const pedirFilas = (formato) => {
+    const cuerpo = construirCuerpoFilaRegistro(ficha, handle, timestamp, tramiteId)
+    return generarFilaRegistro(apiUrl, cuerpo, formato, tokenBuzon)
   }
+
+  const generarFila = (formato) => ejecutarPapeleo(async () => {
+    const resultado = await pedirFilas(formato)
+    if (formato === 'json') setFilas(resultado)
+  })
 
   const copiarFila = async () => {
-    if (filas.length === 0) return
+    if (ocupado || fase !== 'listo' || filas.length === 0) return
+    const filasActualizadas = ejecutarPapeleo(async () => {
+      const vigentes = await pedirFilas('json')
+      setFilas(vigentes)
+      return vigentes
+    })
+    const texto = filasActualizadas.then((vigentes) => vigentes?.join('\n') ?? '')
+    let copiado = false
     try {
-      await navigator.clipboard.writeText(filas.join('\n'))
+      if (navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
+        // Inicie la escritura durante el clic. El contenido llega tras validar el trámite.
+        const contenido = texto.then((vigente) => {
+          if (!vigente) throw new Error('No hay filas vigentes.')
+          return new Blob([vigente], { type: 'text/plain' })
+        })
+        contenido.catch(() => {})
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': contenido })])
+        copiado = true
+      } else {
+        const vigente = await texto
+        if (vigente) {
+          await navigator.clipboard.writeText(vigente)
+          copiado = true
+        }
+      }
+    } catch {
+      // Si el servidor permitió la consulta, la selección manual sigue disponible.
+    }
+    if (!await texto) return
+    if (copiado) {
       setCopiado(true)
       setTimeout(() => setCopiado(false), 2500)
-    } catch {
+    } else {
       setError('El navegador no permitió copiar al portapapeles: seleccione el texto de la fila.')
     }
   }
@@ -765,7 +809,7 @@ function FichaDeposito({ data, apiUrl, onBack, hashArchivo = '' }) {
             <div className="ficha-filas">
               <div className="ficha-filas-cabecera">
                 <strong>Fila del registro</strong>
-                <button type="button" className="btn-copiar" onClick={copiarFila}>
+                <button type="button" className="btn-copiar" onClick={copiarFila} disabled={ocupado}>
                   {copiado ? '¡Copiado!' : 'Copiar fila'}
                 </button>
               </div>

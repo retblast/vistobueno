@@ -421,6 +421,34 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
     expect(JSON.parse(llamada.opciones.body)).toMatchObject({ handle: HANDLE, revision_esperada: 0 })
   })
 
+  it('conserva matrícula y DNI del autor que queda al corregir una ficha de dos autores', async () => {
+    const autores = ['Ana Maria Perez Garcia', 'Beatriz Ramos Diaz']
+    const ficha = establecerValor(FICHA, 'dc.contributor.author', autores)
+    const llamadas = instalarApi({
+      deposito: { handle: HANDLE, titulo: 'Estrategias ludicas para la motricidad', timestamp: TIMESTAMP },
+    })
+    const { container } = render(
+      <FichaDeposito data={{ ...REPORTE_VERDE, ficha_deposito: ficha }} apiUrl="" onBack={() => {}} />
+    )
+    completarDatosOperador(container)
+    fireEvent.change(campoPorAutor(container, 'matricula', 1), { target: { value: '20261235' } })
+    fireEvent.change(campoPorAutor(container, 'renati.author.dni', 1), { target: { value: '87654322' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Preparar depósito' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Aceptar depósito' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Corregir ficha confirmada' }))
+    fireEvent.change(screen.getByLabelText('Autores'), { target: { value: autores[1] } })
+    expect(campoPorAutor(container, 'matricula')).toHaveValue('20261235')
+    expect(campoPorAutor(container, 'renati.author.dni')).toHaveValue('87654322')
+    fireEvent.change(screen.getByLabelText('Motivo de la corrección'), { target: { value: 'Solo figura la segunda autora' } })
+    const guardar = screen.getByRole('button', { name: 'Guardar corrección' })
+    expect(guardar).toBeEnabled()
+    fireEvent.click(guardar)
+    await screen.findByRole('heading', { name: 'Esperando la reconfirmación' })
+    const cuerpo = JSON.parse(llamadas.find(({ url }) => url.endsWith('/reconciliar')).opciones.body)
+    expect(cuerpo.ficha.manuales.find(({ campo }) => campo === 'matricula').valor).toEqual(['20261235'])
+    expect(cuerpo.ficha.manuales.find(({ campo }) => campo === 'renati.author.dni').valor).toEqual(['87654322'])
+  })
+
   it('pide revisar otra vez si la revisión cambia antes de aceptar', async () => {
     let corregida = false
     instalarApi({
@@ -540,6 +568,86 @@ describe('FichaDeposito — flujo de la Actividad 15', () => {
     fireEvent.click(screen.getByRole('button', { name: /Ver la fila \(texto\)/i }))
     await waitFor(() => expect(container.querySelector('.ficha-filas pre')).toBeTruthy())
     expect(container.querySelector('.ficha-filas pre').textContent).toContain('20261234')
+  })
+
+  it.each(['revisión nueva', 'conflicto al generar'])('oculta la fila obsoleta al copiar (%s)', async (caso) => {
+    let obsoleta = false
+    instalarApi({
+      deposito: { handle: HANDLE, titulo: 'Estrategias ludicas para la motricidad', timestamp: TIMESTAMP },
+      alterarTramite: (tramite) => obsoleta && caso === 'revisión nueva' ? {
+        ...tramite, revision: 1, deposito: { ...tramite.deposito, revision_confirmada: 1 },
+      } : tramite,
+    })
+    const responder = globalThis.fetch
+    globalThis.fetch = async (url, opciones) => {
+      if (obsoleta && caso === 'conflicto al generar' && String(url).includes('/fila-registro')) {
+        return { ok: false, status: 409, json: async () => ({ detail: 'La ficha cambió durante la solicitud' }) }
+      }
+      return responder(url, opciones)
+    }
+    const escribir = vi.fn()
+    vi.stubGlobal('navigator', { clipboard: { writeText: escribir } })
+    try {
+      const { container } = render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={() => {}} />)
+      completarDatosOperador(container)
+      fireEvent.click(screen.getByRole('button', { name: 'Preparar depósito' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Aceptar depósito' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Ver la fila (texto)' }))
+      const copiar = await screen.findByRole('button', { name: 'Copiar fila' })
+      obsoleta = true
+      fireEvent.click(copiar)
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Copiar fila' })).toBeNull())
+      expect(container.querySelector('.ficha-filas')).toBeNull()
+      expect(escribir).not.toHaveBeenCalled()
+      if (caso === 'revisión nueva') {
+        expect(screen.getByRole('button', { name: 'Aceptar depósito' })).toBeTruthy()
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each(['write', 'writeText'])('copia datos vigentes y oculta la vista previa al volver (%s)', async (metodo) => {
+    instalarApi({ deposito: { handle: HANDLE, titulo: 'Estrategias ludicas para la motricidad', timestamp: TIMESTAMP } })
+    const responder = globalThis.fetch
+    let valor = 'fila inicial'
+    globalThis.fetch = async (url, opciones) => String(url).includes('/fila-registro?formato=json')
+      ? { ok: true, json: async () => ({ filas: [valor] }) }
+      : responder(url, opciones)
+    const escribir = vi.fn()
+    const escribirDuranteClic = vi.fn(async ([item]) => {
+      const contenido = await item.formatos['text/plain']
+      const lector = new FileReader()
+      await new Promise((resolver, rechazar) => {
+        lector.onload = resolver
+        lector.onerror = rechazar
+        lector.readAsText(contenido)
+      })
+      escribir(lector.result)
+    })
+    if (metodo === 'write') {
+      vi.stubGlobal('ClipboardItem', class {
+        constructor(formatos) { this.formatos = formatos }
+      })
+    }
+    const clipboard = metodo === 'write' ? { write: escribirDuranteClic } : { writeText: escribir }
+    vi.stubGlobal('navigator', { clipboard })
+    try {
+      const { container } = render(<FichaDeposito data={REPORTE_VERDE} apiUrl="" onBack={() => {}} />)
+      completarDatosOperador(container)
+      fireEvent.click(screen.getByRole('button', { name: 'Preparar depósito' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Aceptar depósito' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Ver la fila (texto)' }))
+      await screen.findByText('fila inicial')
+      valor = 'fila actualizada'
+      fireEvent.click(screen.getByRole('button', { name: 'Copiar fila' }))
+      if (metodo === 'write') expect(escribirDuranteClic).toHaveBeenCalledOnce()
+      await waitFor(() => expect(escribir).toHaveBeenCalledWith('fila actualizada'))
+      fireEvent.focus(window)
+      expect(screen.queryByText('fila actualizada')).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('edita el ORCID del asesor en extraidos y descarta el valor legado', async () => {
