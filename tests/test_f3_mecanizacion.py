@@ -295,7 +295,7 @@ class TestM5ResumenAbstract:
                         {"nombre": "resumen", "inicio": "resumen"},
                         {"nombre": "abstract", "inicio": "abstract"},
                     ],
-                    "operacion": "count_entries",
+                    "operacion": "count_distinct_entries",
                     "filtro": r"^(palabras clave|keywords)\b",
                     "ignore_case": True,
                     "cantidad_minima": 3,
@@ -326,8 +326,9 @@ class TestM5ResumenAbstract:
         claves_abstract: int = 3,
         etiqueta_resumen: str = "Palabras clave",
         etiqueta_abstract: str = "Keywords",
+        texto_claves_resumen: str | None = None,
     ) -> dict:
-        claves_r = ", ".join(f"clave{i}" for i in range(claves_resumen))
+        claves_r = texto_claves_resumen or ", ".join(f"clave{i}" for i in range(claves_resumen))
         claves_a = ", ".join(f"keyword{i}" for i in range(claves_abstract))
         paras = [
             _para("RESUMEN", "Ttulo1"),
@@ -357,6 +358,13 @@ class TestM5ResumenAbstract:
     def test_palabras_clave_2_falla_y_3_cumple(self):
         assert self._validar(claves_resumen=2)["palabras_clave_minimo"].passed is False
         assert self._validar(claves_resumen=3)["palabras_clave_minimo"].passed is True
+
+    def test_palabras_clave_repetidas_no_cuentan(self):
+        resultado = self._validar(
+            texto_claves_resumen="Educación inicial; EDUCACIÓN  INICIAL; juego"
+        )
+        assert resultado["palabras_clave_minimo"].passed is False
+        assert "resumen=2" in resultado["palabras_clave_minimo"].found
 
     def test_palabras_clave_5_cumple_y_6_falla(self):
         assert self._validar(claves_resumen=5)["palabras_clave_minimo"].passed is True

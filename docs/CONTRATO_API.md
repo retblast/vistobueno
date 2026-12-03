@@ -626,11 +626,11 @@ el servidor: el servidor no consulta DSpace.
 
 | Endpoint | Método | Quién llama | Qué hace |
 |----------|--------|-------------|----------|
-| `/ficha-pendiente` | `POST` (201) | la SPA | Publica la ficha completada y devuelve `{tramite_id, revision, autofill_hasta, retenido_hasta, vence_en}`; reemplaza la anterior |
+| `/ficha-pendiente` | `POST` (201) | la SPA | Publica la ficha. Si el trámite vigente tiene un ítem archivado, requiere `reemplazar_tramite_id` en la consulta |
 | `/ficha-pendiente` | `GET` → `{ficha, tramite_id, revision, …}` | el userscript | Lee la ficha a rellenar; `404` si la ranura está vacía o venció la ventana de autorelleno |
 | `/tramite` | `GET` → `{ficha, tramite_id, revision, inconsistencia, deposito, …}` | la SPA y el userscript | Lee el trámite retenido completo, aunque el autorelleno ya venció |
 | `/deposito` | `POST` (204) | el userscript (tras el clic del operador) | Confirma el depósito archivado: `{tramite_id, handle, titulo_observado, autores_observados?, timestamp, revision_esperada, atestacion}` |
-| `/deposito` | `GET` → `DepositoRecibido` | la SPA | Lee la confirmación; `404` si no hay o venció la retención |
+| `/deposito` | `GET` → `DepositoRecibido` | clientes del buzón | Lee la confirmación; `404` si no hay o venció la retención |
 | `/ficha-pendiente/inconsistencia` | `POST` (204) | el userscript | Marca una divergencia entre el ítem y la ficha; bloquea el papeleo hasta conciliar |
 | `/ficha-pendiente/reconciliar` | `POST` → `ReconciliacionResponse` | la SPA | Reemplaza la ficha canónica por una corrección revisada; incrementa la revisión |
 
@@ -646,6 +646,28 @@ La retención se ajusta al alza si el valor de autorrelleno es mayor
 borra nada**: la ficha canónica, la identidad del trámite, la evidencia
 de depósito y la confirmación siguen disponibles en `GET /tramite` hasta
 que vence la retención. Solo se corta la ventana de relleno.
+
+La SPA consulta `GET /tramite` durante la espera. El servidor aplica
+`retenido_hasta`. `vence_en` conserva el mismo valor que `autofill_hasta`
+por compatibilidad. La SPA muestra la ficha y la revisión de la misma
+respuesta. Si la revisión cambia antes de aceptar el depósito, pide
+revisar la ficha actualizada. Una conciliación de otro trámite devuelve
+409 aunque coincida el número de revisión.
+Si se reporta una inconsistencia antes de la primera confirmación,
+`GET /tramite` devuelve `item_pendiente` con el handle y la hora original
+del clic. El trámite deja de ofrecer autorrelleno cuando registra un
+ítem observado o confirmado. La conciliación
+conserva el ítem y su hora, y la confirmación sigue siendo explícita.
+Al confirmar una ficha corregida, el servidor exige el handle y la hora
+retenidos. La misma revisión admite un reintento con el mismo handle y
+hora. El servidor conserva la confirmación original y rechaza reintentos
+con otro handle o con otra hora. La API conserva el handle en su forma
+canónica, sin la barra final.
+
+Si ya hay un ítem observado o confirmado, publicar devuelve 409 con
+`detail.codigo = "tramite_protegido"`, `tramite_id` y `handle`.
+El operador puede autorizar el reemplazo con el identificador indicado.
+El API devuelve 409 si ese trámite ya cambió.
 
 ### Confirmación explícita del depósito
 

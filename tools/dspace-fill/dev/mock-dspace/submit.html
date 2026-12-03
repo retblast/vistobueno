@@ -25,6 +25,9 @@
 			style="background:#6f42c1;color:#fff;border:none;padding:10px 20px;border-radius:8px;font:14px sans-serif;cursor:pointer;margin-left:8px">
 			Publicar ficha de prueba (2 autores)
 		</button>
+		<button type="button" id="btn-reemplazar-ficha" hidden>
+			Reemplazar trámite archivado de prueba
+		</button>
 		<button type="button" id="btn-recargar"
 			style="background:#6c757d;color:#fff;border:none;padding:10px 20px;border-radius:8px;font:14px sans-serif;cursor:pointer;margin-left:8px">
 			Consultar de nuevo
@@ -442,10 +445,14 @@
 			}
 		}
 
-		async function publicarFicha(ficha) {
+		async function publicarFicha(ficha, reemplazarId = "") {
+			const botonReemplazar = document.getElementById("btn-reemplazar-ficha");
+			botonReemplazar.hidden = true;
+			botonReemplazar.onclick = null;
 			estadoFicha.textContent = "Publicando ficha de prueba…";
 			try {
-				const r = await fetch("/api-proxy/ficha-pendiente", {
+				const consulta = reemplazarId ? "?" + new URLSearchParams({ reemplazar_tramite_id: reemplazarId }) : "";
+				const r = await fetch("/api-proxy/ficha-pendiente" + consulta, {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify(ficha),
@@ -457,6 +464,13 @@
 						(publicada.tramite_id || "?") +
 						'. Pulsa el botón verde flotante "Rellenar" (arriba a la derecha) ' +
 						"para llenar el formulario con esta ficha.";
+				} else if (r.status === 409) {
+					const { detail } = await r.json();
+					estadoFicha.textContent = "Publicación bloqueada: el trámite anterior sigue retenido.";
+					if (detail?.codigo === "tramite_protegido") {
+						botonReemplazar.hidden = false;
+						botonReemplazar.onclick = () => publicarFicha(ficha, detail.tramite_id);
+					}
 				} else if (r.status === 502) {
 					estadoFicha.textContent = "La API no responde en :8000 — ¿corrió nix run .#serve?";
 				} else {

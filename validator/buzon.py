@@ -52,6 +52,10 @@ TTL_TRAMITE_POR_DEFECTO = 86400.0  # 24 horas
 # Handle institucional del Repositorio UNT. Se exige la forma completa:
 # un enlace a otro repositorio no identifica un ítem de esta institución.
 HANDLE_RE = re.compile(r"^https://hdl\.handle\.net/20\.500\.14414/\d+/?$")
+_HORA_RE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}"
+    r"(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?"
+)
 
 
 @dataclass(frozen=True)
@@ -89,6 +93,7 @@ class EstadoTramite:
     tramite_id: str
     revision: int
     inconsistencia: dict | None
+    item_pendiente: dict | None
     deposito: dict | None
     publicada_en: datetime
     autofill_hasta: datetime
@@ -103,6 +108,15 @@ class SinFichaVigente(Exception):
 
 class TramiteNoCoincide(Exception):
     """La operación pertenece a un trámite anterior."""
+
+
+class TramiteProtegido(Exception):
+    """Publicar requiere autorización para reemplazar este trámite."""
+
+    def __init__(self, tramite_id: str, handle: str):
+        super().__init__("Hay un ítem archivado asociado al trámite vigente.")
+        self.tramite_id = tramite_id
+        self.handle = handle
 
 
 class RevisionNoCoincide(Exception):
@@ -127,6 +141,23 @@ class HandleInvalido(Exception):
 
 class ConfirmacionInvalida(Exception):
     """La escritura no declara una confirmación explícita del operador."""
+
+
+def _validar_hora_deposito(valor: object) -> str:
+    hora = valor.strip() if isinstance(valor, str) else ""
+    if not _HORA_RE.fullmatch(hora):
+        raise ConfirmacionInvalida("La hora del depósito debe ser una fecha y hora ISO 8601.")
+    try:
+        datetime.fromisoformat(hora)
+    except ValueError as e:
+        raise ConfirmacionInvalida("La fecha u hora del depósito no es válida.") from e
+    return hora
+
+
+def _validar_handle(valor: object) -> str:
+    if not isinstance(valor, str) or not HANDLE_RE.fullmatch(valor):
+        raise HandleInvalido("El handle no tiene la forma institucional esperada.")
+    return valor.removesuffix("/")
 
 
 def _normalizar(texto: str) -> str:
@@ -205,6 +236,7 @@ class Buzon:
         self._retenido_hasta: datetime | None = None
         self._inconsistencia: dict | None = None
         self._deposito: dict | None = None
+        self._item_pendiente: dict | None = None
 
     # --- Higiene interna ---
 
@@ -224,6 +256,7 @@ class Buzon:
         self._retenido_hasta = None
         self._inconsistencia = None
         self._deposito = None
+        self._item_pendiente = None
 
     def _retenido(self) -> bool:
         """True si el trámite sigue dentro de la ventana de retención."""
@@ -238,7 +271,11 @@ class Buzon:
         """True si la ficha se puede servir para rellenar el formulario."""
         if not self._retenido() or self._autofill_hasta is None:
             return False
-        return self._ahora() <= self._autofill_hasta
+        return (
+            self._item_pendiente is None
+            and self._deposito is None
+            and self._ahora() <= self._autofill_hasta
+        )
 
     def _estado(self) -> EstadoTramite | None:
         """Arma la instantánea canónica; requiere lock."""
@@ -258,6 +295,7 @@ class Buzon:
             tramite_id=self._tramite_id,
             revision=self._revision,
             inconsistencia=deepcopy(self._inconsistencia),
+            item_pendiente=deepcopy(self._item_pendiente),
             deposito=deposito,
             publicada_en=self._publicada_en,
             autofill_hasta=self._autofill_hasta,
@@ -268,7 +306,9 @@ class Buzon:
 
     # --- Ranura de la ficha (SPA → userscript) ---
 
-    def publicar_ficha(self, ficha: dict) -> Publicacion:
+    def publicar_ficha(
+        self, ficha: dict, *, reemplazar_tramite_id: str | None = None
+    ) -> Publicacion:
         """Publica la ficha y devuelve trámite, revisión y ventanas.
 
         Cada publicación crea un trámite nuevo y descarta el depósito y la
@@ -276,6 +316,15 @@ class Buzon:
         misma tesis.
         """
         with self._lock:
+            retenido = self._retenido()
+            if reemplazar_tramite_id is not None and (
+                not retenido or reemplazar_tramite_id != self._tramite_id
+            ):
+                raise TramiteNoCoincide("Ya cambió el trámite que autorizó reemplazar.")
+            item = self._deposito or self._item_pendiente
+            if retenido and item is not None and reemplazar_tramite_id is None:
+                assert self._tramite_id is not None
+                raise TramiteProtegido(self._tramite_id, item["handle"])
             ahora = self._ahora()
             self._ficha = deepcopy(ficha)
             self._tramite_id = uuid4().hex
@@ -285,6 +334,7 @@ class Buzon:
             self._retenido_hasta = ahora + timedelta(seconds=self._ttl_tramite)
             self._inconsistencia = None
             self._deposito = None
+            self._item_pendiente = None
             return Publicacion(
                 tramite_id=self._tramite_id,
                 revision=self._revision,
@@ -361,15 +411,19 @@ class Buzon:
                     "La ficha cambió después de abrir el panel de confirmación. "
                     "Vuelve a leer el trámite y confirma la revisión vigente."
                 )
+            if self._inconsistencia is not None:
+                raise RevisionNoCoincide("Concilia la inconsistencia antes de confirmar el ítem.")
 
-            handle = datos.get("handle")
-            if not isinstance(handle, str) or not HANDLE_RE.match(handle):
-                raise HandleInvalido("El handle no tiene la forma institucional esperada.")
-            timestamp = datos.get("timestamp")
-            if not isinstance(timestamp, str) or not timestamp.strip():
-                raise ConfirmacionInvalida(
-                    "Falta el momento del clic en Depositar; no se inventa una hora."
-                )
+            handle = _validar_handle(datos.get("handle"))
+            timestamp = _validar_hora_deposito(datos.get("timestamp"))
+            item = self._deposito or self._item_pendiente
+            if item is not None:
+                if handle != item["handle"]:
+                    raise HandleNoCoincide("La confirmación apunta a otro ítem archivado.")
+                if timestamp != item["timestamp"]:
+                    raise ConfirmacionInvalida(
+                        "La confirmación debe conservar la hora del depósito."
+                    )
 
             assert self._ficha is not None
             titulo_canonico = _titulo_de_ficha(self._ficha)
@@ -411,6 +465,9 @@ class Buzon:
                         )
                     autores_verificados = True
 
+            if self._deposito is not None and revision == self._deposito["revision_confirmada"]:
+                return
+
             self._deposito = {
                 "tramite_id": self._tramite_id,
                 "handle": handle,
@@ -418,12 +475,13 @@ class Buzon:
                 "titulo_verificado": titulo_verificado,
                 "autores_observados": deepcopy(autores_observados),
                 "autores_verificados": autores_verificados,
-                "timestamp": timestamp.strip(),
+                "timestamp": timestamp,
                 "revision_confirmada": revision,
                 "confirmado_en": self._ahora().isoformat(),
                 "confirmado_por": "operador",
                 "estado": "confirmado_por_operador",
             }
+            self._item_pendiente = None
 
     def leer_deposito(self) -> dict | None:
         """Devuelve la confirmación vigente; None si no hay depósito retenido."""
@@ -441,6 +499,7 @@ class Buzon:
         revision_esperada: int,
         handle: str,
         motivo: str,
+        tramite_id: str | None = None,
     ) -> EstadoTramite:
         """Reemplaza la ficha canónica con una corrección revisada.
 
@@ -460,23 +519,21 @@ class Buzon:
                     "No hay un trámite retenido: expiró o no se publicó la ficha."
                 )
             assert self._tramite_id is not None
+            if tramite_id is not None and tramite_id != self._tramite_id:
+                raise RevisionNoCoincide("La corrección pertenece a otro trámite.")
             if revision_esperada != self._revision:
                 raise RevisionNoCoincide(
                     "La revisión esperada no es la vigente: otra corrección cambió "
                     "la ficha mientras tanto. Vuelve a leer el trámite."
                 )
-            if not isinstance(handle, str) or not HANDLE_RE.match(handle):
-                raise HandleInvalido("El handle no tiene la forma institucional esperada.")
+            handle = _validar_handle(handle)
             if not isinstance(motivo, str) or not motivo.strip():
                 raise ConfirmacionInvalida(
                     "La conciliación exige un motivo revisado por el operador."
                 )
-            if self._deposito is not None:
-                if self._deposito.get("handle") != handle:
-                    raise HandleNoCoincide(
-                        "La corrección apunta a otro handle: no se puede conciliar "
-                        "sobre el depósito confirmado. Prepara un trámite nuevo."
-                    )
+            item = self._deposito or self._item_pendiente
+            if item is not None and item["handle"] != handle:
+                raise HandleNoCoincide("El handle de la corrección apunta a otro ítem archivado.")
             self._ficha = deepcopy(ficha)
             self._revision += 1
             self._inconsistencia = None
@@ -491,6 +548,7 @@ class Buzon:
         handle: str,
         revision_esperada: int,
         motivos: list[str],
+        timestamp: str | None = None,
     ) -> None:
         """Marca el trámite como inconsistente hasta una conciliación.
 
@@ -512,15 +570,17 @@ class Buzon:
                 raise RevisionNoCoincide(
                     "La revisión esperada no es la vigente: vuelve a leer el trámite."
                 )
-            if not isinstance(handle, str) or not HANDLE_RE.match(handle):
-                raise HandleInvalido("El handle no tiene la forma institucional esperada.")
-            if self._deposito is not None and self._deposito.get("handle") != handle:
-                raise HandleNoCoincide(
-                    "La inconsistencia apunta a otro handle que el depósito confirmado."
-                )
+            handle = _validar_handle(handle)
+            item = self._deposito or self._item_pendiente
+            if item is not None and item["handle"] != handle:
+                raise HandleNoCoincide("La inconsistencia apunta a otro ítem archivado.")
             limpios = [m.strip() for m in motivos if isinstance(m, str) and m.strip()]
             if not limpios:
                 raise ConfirmacionInvalida("La inconsistencia exige al menos un motivo.")
+            if self._deposito is None:
+                hora_original = self._item_pendiente and self._item_pendiente["timestamp"]
+                hora = hora_original or _validar_hora_deposito(timestamp)
+                self._item_pendiente = {"handle": handle, "timestamp": hora}
             self._inconsistencia = {
                 "motivos": limpios,
                 "revision": self._revision,

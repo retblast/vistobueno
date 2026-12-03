@@ -1467,8 +1467,8 @@ reglas:
 
 - id: palabras_clave_minimo
   tipo: estructura
-  descripcion: Resumen y Abstract deben incluir entre 3 y 5 palabras clave
-  valor_esperado: '3–5 palabras clave en Resumen y Abstract'
+  descripcion: Resumen y Abstract deben incluir entre 3 y 5 palabras clave distintas
+  valor_esperado: '3–5 palabras clave distintas en Resumen y Abstract'
   severidad: error
   ubicacion: 'Plantilla Resumen (párr. 86 de la plantilla Educación Inicial)'
   fuente: MANUAL REVISADO TERCERA VERSION OBSERVACIONES 11-07-2025.docx
@@ -1484,7 +1484,7 @@ reglas:
         inicio: resumen
       - nombre: abstract
         inicio: abstract
-    operacion: count_entries
+    operacion: count_distinct_entries
     filtro: '^(palabras clave|keywords)\b'
     ignore_case: true
     cantidad_minima: 3

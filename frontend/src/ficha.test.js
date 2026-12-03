@@ -1,7 +1,7 @@
 // Tests de la lógica de la ficha de depósito (AUD-16). Runner: vitest
 // (`npm test`). Sin DOM: las funciones puras de src/ficha.js concentran las
 // reglas del flujo y se prueban aquí; la pantalla las consume.
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   CAMPO_AUTORES,
   CAMPO_DNI_AUTOR,
@@ -22,12 +22,11 @@ import {
   faltantesDe,
   formatearTimestamp,
   generarFilaRegistro,
-  interpretarSondeo,
+  leerTramite,
   listaDe,
   normalizar,
   planDeDescargas,
   publicarFicha,
-  sondearDeposito,
   timestampEsValido,
   tituloCoincide,
   tituloDe,
@@ -38,7 +37,6 @@ const fichaCon = (extraidos, manuales = []) => ({ extraidos, manuales })
 
 const TRAMITE_ID = 'tramite-1'
 const VENCE_EN = new Date(Date.now() + 60_000).toISOString()
-const TRAMITE = { tramiteId: TRAMITE_ID, venceEn: VENCE_EN }
 
 const FICHA_EJEMPLO = fichaCon(
   [
@@ -162,75 +160,39 @@ describe('manuales por autor (alineación por posición)', () => {
   })
 })
 
-describe('sondeo del buzón (404 silencioso)', () => {
-  it('404 → esperando, sin error', () => {
-    const resultado = interpretarSondeo(
-      404,
-      { detail: 'Sin depósito reportado' },
-      TRAMITE
-    )
-    expect(resultado.estado).toBe('esperando')
-    expect(resultado.mensaje).toBeUndefined()
-  })
+describe('lectura del trámite retenido', () => {
+  const deposito = {
+    tramite_id: TRAMITE_ID,
+    handle: 'https://hdl.handle.net/20.500.14414/123',
+    timestamp: '2026-11-04T10:30:00-05:00',
+  }
 
-  it('200 → recibido con handle, título, timestamp y trámite', () => {
-    const resultado = interpretarSondeo(
-      200,
-      {
-        tramite_id: TRAMITE_ID,
-        handle: 'https://hdl.handle.net/1234/5678',
-        titulo_observado: 'La motivación en la universidad',
-        timestamp: '2026-10-28T10:15:00',
-      },
-      TRAMITE
-    )
-    expect(resultado.estado).toBe('recibido')
-    expect(resultado.tramiteId).toBe(TRAMITE_ID)
-    expect(resultado.handle).toBe('https://hdl.handle.net/1234/5678')
-    expect(resultado.titulo).toBe('La motivación en la universidad')
-    expect(resultado.timestamp).toBe('2026-10-28T10:15:00')
-  })
-
-  it('un depósito de otro trámite se ignora', () => {
-    const resultado = interpretarSondeo(
-      200,
-      {
-        tramite_id: 'tramite-anterior',
-        handle: 'https://hdl.handle.net/1234/5678',
-        timestamp: '2026-10-28T10:15:00',
-      },
-      TRAMITE
-    )
-    expect(resultado.estado).toBe('ajeno')
-    expect(resultado.handle).toBeUndefined()
-  })
-
-  it('un trámite expirado no habilita papeleo', () => {
-    const vencido = {
-      tramiteId: TRAMITE_ID,
-      venceEn: new Date(Date.now() - 1000).toISOString(),
+  it.each([
+    ['404 del servidor', 404, null],
+    ['trámite reemplazado', 200, { tramite_id: 'otro-tramite' }],
+  ])('devuelve null si el trámite ya no está disponible (%s)', async (_nombre, status, cuerpo) => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: status === 200, status, json: async () => cuerpo,
+    })
+    try {
+      await expect(leerTramite('', '', TRAMITE_ID)).resolves.toBeNull()
+    } finally {
+      fetch.mockRestore()
     }
-    const resultado = interpretarSondeo(404, {}, vencido)
-    expect(resultado.estado).toBe('expirado')
   })
 
-  it('un depósito sin timestamp válido no habilita papeleo', () => {
-    const resultado = interpretarSondeo(
-      200,
-      {
-        tramite_id: TRAMITE_ID,
-        handle: 'https://hdl.handle.net/1234/5678',
-        timestamp: 'no-es-una-fecha',
-      },
-      TRAMITE
-    )
-    expect(resultado.estado).toBe('invalido')
-  })
-
-  it('otro status → error con el detalle del servidor', () => {
-    const resultado = interpretarSondeo(500, { detail: 'Error interno' }, TRAMITE)
-    expect(resultado.estado).toBe('error')
-    expect(resultado.mensaje).toContain('Error interno')
+  it.each([
+    ['identificador', { ...deposito, tramite_id: 'otro-tramite' }],
+    ['fecha', { ...deposito, timestamp: 'desconocida' }],
+  ])('rechaza una confirmación con %s inválido', async (_nombre, recibida) => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true, status: 200, json: async () => ({ tramite_id: TRAMITE_ID, deposito: recibida }),
+    })
+    try {
+      await expect(leerTramite('', '', TRAMITE_ID)).rejects.toThrow(/confirmación devuelta no es válida/)
+    } finally {
+      fetch.mockRestore()
+    }
   })
 })
 
@@ -347,7 +309,7 @@ describe('publicarFicha (identidad del trámite)', () => {
     globalThis.fetch = async () => ({
       ok: true,
       status: 201,
-      json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN }),
+      json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN, retenido_hasta: VENCE_EN }),
     })
     try {
       const publicado = await publicarFicha('', FICHA_EJEMPLO)
@@ -399,12 +361,12 @@ describe('cabecerasBuzon', () => {
       return {
         ok: true,
         status: 201,
-        json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN }),
+        json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN, retenido_hasta: VENCE_EN }),
       }
     }
     try {
       await publicarFicha('', { extraidos: {}, manuales: [] }, 'token-de-prueba')
-      await sondearDeposito('', 'token-de-prueba', TRAMITE)
+      await leerTramite('', 'token-de-prueba', TRAMITE_ID)
       expect(llamadas[0].opciones.headers['X-VistoBueno-Token']).toBe('token-de-prueba')
       expect(llamadas[1].opciones.headers['X-VistoBueno-Token']).toBe('token-de-prueba')
     } finally {
@@ -420,12 +382,12 @@ describe('cabecerasBuzon', () => {
       return {
         ok: true,
         status: 201,
-        json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN }),
+        json: async () => ({ tramite_id: TRAMITE_ID, vence_en: VENCE_EN, retenido_hasta: VENCE_EN }),
       }
     }
     try {
       await publicarFicha('', { extraidos: {}, manuales: [] })
-      await sondearDeposito('', '', TRAMITE)
+      await leerTramite('', '', TRAMITE_ID)
       expect(llamadas[0].opciones.headers['X-VistoBueno-Token']).toBeUndefined()
       expect(llamadas[1].opciones.headers['X-VistoBueno-Token']).toBeUndefined()
     } finally {

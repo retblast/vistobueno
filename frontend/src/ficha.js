@@ -127,6 +127,26 @@ export const listaDe = (ficha, campo) => {
   return []
 }
 
+export const actualizarAutores = (ficha, valor) => {
+  const editada = establecerValor(ficha, CAMPO_AUTORES, valor)
+  const anteriores = autoresDe(ficha).map(normalizar)
+  const nuevos = autoresDe(editada).map(normalizar)
+  if (anteriores.length === nuevos.length &&
+      anteriores.every((nombre, indice) => nombre === nuevos[indice])) return editada
+
+  // Solo se conserva un dato si el nombre identifica a un autor único
+  // en ambas listas. Una fila nueva o ambigua se completa a mano.
+  const indices = nuevos.map((nombre) => {
+    const indice = anteriores.indexOf(nombre)
+    return indice === anteriores.lastIndexOf(nombre) &&
+      nuevos.indexOf(nombre) === nuevos.lastIndexOf(nombre) ? indice : -1
+  })
+  return [CAMPO_MATRICULA, CAMPO_DNI_AUTOR].reduce((actual, campo) => {
+    const datos = listaDe(ficha, campo)
+    return establecerValor(actual, campo, indices.map((indice) => datos[indice] ?? ''))
+  }, editada)
+}
+
 // Cotejo de títulos: igualdad normalizada. La inclusión no identifica una
 // tesis: "Educación" también es parte de "Educación y cultura en otra
 // institución". Si falta alguno de los dos, no se puede cotejar.
@@ -155,58 +175,6 @@ export const timestampEsValido = (iso) => {
   return !Number.isNaN(momento.getTime())
 }
 
-// Resultado del sondeo del buzón.
-// 404 = todavía no hay depósito (NO es un error: se sigue esperando en silencio).
-// Un depósito de otro trámite se ignora. Uno vencido o incompleto no habilita
-// el papeleo.
-export const interpretarSondeo = (status, cuerpo, tramite = {}) => {
-  const tramiteId = tramite.tramiteId ?? ''
-  const venceEn = tramite.venceEn ?? ''
-  const fin = venceEn ? new Date(venceEn).getTime() : Number.NaN
-  if (!venceEn || Number.isNaN(fin)) {
-    return {
-      estado: 'invalido',
-      mensaje: 'El servidor no devolvió un vencimiento válido para este trámite.',
-    }
-  }
-  if (fin <= Date.now()) {
-    return {
-      estado: 'expirado',
-      mensaje: 'El trámite de la ficha expiró. Vuelve a preparar el depósito.',
-    }
-  }
-  if (status === 404) return { estado: 'esperando' }
-  if (status >= 200 && status < 300) {
-    const tramiteRecibido = cuerpo?.tramite_id ?? ''
-    if (!tramiteId || tramiteRecibido !== tramiteId) {
-      return {
-        estado: 'ajeno',
-        mensaje: 'El depósito pertenece a otro trámite y se ignoró.',
-      }
-    }
-    if (!cuerpo?.handle || !timestampEsValido(cuerpo?.timestamp)) {
-      return {
-        estado: 'invalido',
-        mensaje: 'El depósito no tiene handle o timestamp válido; no se habilitó el papeleo.',
-      }
-    }
-    return {
-      estado: 'recibido',
-      tramiteId: tramiteRecibido,
-      handle: cuerpo.handle,
-      titulo: cuerpo.titulo_observado ?? cuerpo.titulo ?? null,
-      timestamp: cuerpo.timestamp,
-    }
-  }
-  const detalle = cuerpo?.detail ?? cuerpo?.message
-  return {
-    estado: 'error',
-    mensaje: detalle
-      ? `El servidor respondió HTTP ${status}: ${detalle}`
-      : `El servidor respondió HTTP ${status} al consultar el buzón.`,
-  }
-}
-
 // Comprobación de los datos que el servidor exige (contrato v1.7): título,
 // autores y las listas alineadas por autor. Es una ayuda de pantalla; la
 // respuesta 422 del backend sigue siendo la autoridad.
@@ -217,12 +185,13 @@ export const faltantesDe = (ficha) => {
   if (autores.length === 0) faltantes.push('Faltan los autores.')
   for (const campo of [CAMPO_MATRICULA, CAMPO_DNI_AUTOR]) {
     const etiqueta = campo === CAMPO_MATRICULA ? 'matrícula(s)' : 'DNI(s) de autor'
-    const valores = listaDe(ficha, campo).filter(Boolean)
-    if (valores.length === 0) {
+    const valores = listaDe(ficha, campo)
+    const completos = valores.filter(Boolean).length
+    if (completos === 0) {
       faltantes.push(`Faltan ${etiqueta}.`)
-    } else if (autores.length > 0 && valores.length !== autores.length) {
+    } else if (autores.length > 0 && (valores.length !== autores.length || completos !== autores.length)) {
       faltantes.push(
-        `Faltan ${etiqueta}: hay ${autores.length} autor(es) y ${valores.length} valor(es) (una por autor).`
+        `Revise ${etiqueta}: hay ${autores.length} autor(es) y ${completos} valor(es) (una por autor).`
       )
     }
   }
@@ -299,12 +268,26 @@ export const cabecerasBuzon = (token, extra = {}) => ({
 
 // Publica la ficha editada en el buzón (POST /ficha-pendiente, 201).
 // Devuelve el trámite y su vencimiento: ambos identifican esta ficha.
-export const publicarFicha = async (apiUrl, ficha, token = '') => {
-  const res = await fetch(`${apiUrl}/ficha-pendiente`, {
+export class TramiteProtegidoError extends Error {
+  constructor(detalle) {
+    super(detalle.mensaje)
+    this.tramiteId = detalle.tramite_id
+    this.handle = detalle.handle
+  }
+}
+
+export const publicarFicha = async (apiUrl, ficha, token = '', reemplazar = '') => {
+  const consulta = reemplazar ? `?${new URLSearchParams({ reemplazar_tramite_id: reemplazar })}` : ''
+  const res = await fetch(`${apiUrl}/ficha-pendiente${consulta}`, {
     method: 'POST',
     headers: cabecerasBuzon(token, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(ficha),
   })
+  if (res.status === 409) {
+    const detalle = (await res.json().catch(() => null))?.detail
+    if (detalle?.codigo === 'tramite_protegido') throw new TramiteProtegidoError(detalle)
+    throw new Error(typeof detalle === 'string' ? detalle : 'El trámite vigente cambió.')
+  }
   if (!res.ok) {
     const detalle = await detalleDe(res)
     throw new Error(detalle ?? `El servidor rechazó la ficha (HTTP ${res.status}).`)
@@ -315,22 +298,49 @@ export const publicarFicha = async (apiUrl, ficha, token = '') => {
   } catch {
     cuerpo = null
   }
-  if (!cuerpo?.tramite_id || !cuerpo?.vence_en) {
+  if (!cuerpo?.tramite_id || !cuerpo?.retenido_hasta) {
     throw new Error('El servidor no devolvió la identidad del trámite; publica la ficha de nuevo.')
   }
   return cuerpo
 }
 
-// Sondeo del buzón (GET /deposito): 404 = aún no hay depósito.
-export const sondearDeposito = async (apiUrl, token = '', tramite = {}) => {
-  const res = await fetch(`${apiUrl}/deposito`, { headers: cabecerasBuzon(token) })
-  let cuerpo = null
-  try {
-    cuerpo = await res.json()
-  } catch {
-    cuerpo = null
+export const verificarPapeleo = async (apiUrl) => {
+  const res = await fetch(`${apiUrl}/configuracion`, {
+    headers: { 'X-VistoBueno-Configuracion': '1' },
+  })
+  if (!res.ok) throw new Error('No se pudo verificar el papeleo. Revise la configuración de VistoBueno.')
+  const estado = await res.json()
+  if (!estado.firma_lista || !estado.modelo_listo) {
+    throw new Error('Abra Configuración y complete la firma y el Modelo B antes de preparar el depósito.')
   }
-  return interpretarSondeo(res.status, cuerpo, tramite)
+}
+
+export const leerTramite = async (apiUrl, token, tramiteId) => {
+  const res = await fetch(`${apiUrl}/tramite`, {
+    headers: cabecerasBuzon(token),
+    cache: 'no-store',
+  })
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error('No se pudo recuperar el trámite. Vuelva al reporte e inténtelo de nuevo.')
+  const tramite = await res.json()
+  if (!tramite?.tramite_id || (tramiteId && tramite.tramite_id !== tramiteId)) return null
+  const deposito = tramite.deposito
+  if (deposito && (deposito.tramite_id !== tramite.tramite_id || !deposito.handle ||
+      !timestampEsValido(deposito.timestamp))) {
+    throw new Error('La confirmación devuelta no es válida para este trámite.')
+  }
+  return tramite
+}
+
+export const conciliarFicha = async (apiUrl, token, correccion) => {
+  const res = await fetch(`${apiUrl}/ficha-pendiente/reconciliar`, {
+    method: 'POST',
+    headers: cabecerasBuzon(token, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(correccion),
+  })
+  if (!res.ok) {
+    throw new Error(await detalleDe(res) ?? 'No se pudo conciliar la ficha.')
+  }
 }
 
 const nombreDeDescarga = (res, porDefecto) => {

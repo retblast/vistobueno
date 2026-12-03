@@ -208,7 +208,7 @@ assert dep["confirmado_en"], dep
 assert dep["confirmacion_vigente"] is True, dep
 assert dep["confirmado_por"] == "operador", dep
 
-sobre = httpx.get("$API/ficha-pendiente", timeout=30).json()
+sobre = httpx.get("$API/tramite", timeout=30).json()
 ficha = sobre["ficha"]
 cuerpo = {
     "ficha": ficha,

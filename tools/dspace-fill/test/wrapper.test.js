@@ -248,8 +248,66 @@ test("un título distinto bloquea la confirmación y ofrece reportar la inconsis
 	assert.strictEqual(marcas[0].cuerpo.tramite_id, "tramite-1");
 	assert.strictEqual(marcas[0].cuerpo.handle, HANDLE);
 	assert.strictEqual(marcas[0].cuerpo.revision_esperada, 0);
+	assert.strictEqual(marcas[0].cuerpo.timestamp, enviarValido().timestamp);
 	assert.ok(marcas[0].cuerpo.motivos.length > 0);
 	assert.strictEqual(posteos(peticiones, "/deposito").length, 0);
+});
+
+test("volver a la pestaña relee la ficha y ofrece confirmar el mismo ítem", async () => {
+	const titulo = "Título corregido en el ítem";
+	const html = ITEM_HTML.replace('content="' + TITULO_FICHA + '"', 'content="' + titulo + '"');
+	const envio = enviarValido();
+	const actualizado = tramiteVigente({
+		revision: 1,
+		item_pendiente: { handle: HANDLE, timestamp: envio.timestamp },
+	});
+	actualizado.ficha.extraidos.find((campo) => campo.campo === "dc.title").valor = titulo;
+	const { ventana, peticiones } = montarItem({
+		html,
+		envio,
+		respuestas: {
+			"GET /tramite": [
+				{ status: 200, body: tramiteVigente() },
+				{ status: 200, body: actualizado },
+				{ status: 200, body: { ...actualizado, confirmacion_vigente: true, deposito: actualizado.item_pendiente } },
+			],
+			"POST /ficha-pendiente/inconsistencia": { status: 204, body: "" },
+			"POST /deposito": { status: 204, body: "" },
+		},
+	});
+	await dormir(400);
+	ventana.document.getElementById("vb-inconsistencia").click();
+	assert.equal(ventana.document.getElementById("vb-panel"), null);
+	ventana.dispatchEvent(new ventana.Event("focus"));
+	const confirmar = ventana.document.getElementById("vb-confirmar");
+	assert.ok(confirmar && !confirmar.disabled);
+	confirmar.click();
+	const [confirmacion] = posteos(peticiones, "/deposito");
+	assert.equal(confirmacion.cuerpo.revision_esperada, 1);
+	assert.equal(confirmacion.cuerpo.handle, HANDLE);
+	assert.equal(confirmacion.cuerpo.timestamp, envio.timestamp);
+	ventana.dispatchEvent(new ventana.Event("focus"));
+	assert.equal(ventana.document.getElementById("vb-panel"), null);
+});
+
+test("el panel bloquea una inconsistencia retenida aunque el título coincida", async () => {
+	const envio = enviarValido();
+	const { ventana, peticiones } = montarItem({
+		envio,
+		respuestas: {
+			"GET /tramite": { status: 200, body: tramiteVigente({
+				item_pendiente: { handle: HANDLE, timestamp: envio.timestamp },
+				inconsistencia: { motivos: ["Título distinto"], revision: 0 },
+			}) },
+			"POST /deposito": { status: 204, body: "" },
+		},
+	});
+	await dormir(400);
+	const boton = ventana.document.getElementById("vb-confirmar");
+	assert.ok(boton && boton.disabled);
+	assert.match(ventana.document.getElementById("vb-panel").textContent, /inconsistencia pendiente/);
+	boton.click();
+	assert.equal(posteos(peticiones, "/deposito").length, 0);
 });
 
 test("un 409 relee el trámite y no reintenta la confirmación", async () => {
@@ -326,6 +384,57 @@ test("una revisión cambiada invalida el panel: hay que volver a preparar", asyn
 		"el panel no avisó del cambio de revisión"
 	);
 	assert.strictEqual(posteos(peticiones, "/deposito").length, 0);
+});
+
+test("un ítem confirmado conserva la hora original al reconfirmar la revisión corregida", async () => {
+	const { ventana, peticiones } = montarItem({
+		respuestas: {
+			"GET /tramite": {
+				status: 200,
+				body: tramiteVigente({
+					revision: 1,
+					deposito: {
+						tramite_id: "tramite-1",
+						handle: HANDLE,
+						timestamp: "2026-11-16T10:00:00",
+						revision_confirmada: 0,
+					},
+				}),
+			},
+			"POST /deposito": { status: 204, body: "" },
+		},
+	});
+	await dormir(400);
+	const boton = ventana.document.getElementById("vb-confirmar");
+	assert.ok(boton && !boton.disabled);
+	boton.click();
+	await dormir(200);
+	const [confirmacion] = posteos(peticiones, "/deposito");
+	assert.strictEqual(confirmacion.cuerpo.handle, HANDLE);
+	assert.strictEqual(confirmacion.cuerpo.revision_esperada, 1);
+	assert.strictEqual(confirmacion.cuerpo.timestamp, "2026-11-16T10:00:00");
+});
+
+test("un ítem conciliado antes de confirmar usa la hora retenida", async () => {
+	const timestamp = "2026-11-16T10:00:00";
+	const { ventana, peticiones } = montarItem({
+		respuestas: {
+			"GET /tramite": {
+				status: 200,
+				body: tramiteVigente({ revision: 1, item_pendiente: { handle: HANDLE, timestamp } }),
+			},
+			"POST /deposito": { status: 204, body: "" },
+		},
+	});
+	await dormir(400);
+	const boton = ventana.document.getElementById("vb-confirmar");
+	assert.ok(boton && !boton.disabled);
+	boton.click();
+	await dormir(200);
+	const [confirmacion] = posteos(peticiones, "/deposito");
+	assert.strictEqual(confirmacion.cuerpo.handle, HANDLE);
+	assert.strictEqual(confirmacion.cuerpo.revision_esperada, 1);
+	assert.strictEqual(confirmacion.cuerpo.timestamp, timestamp);
 });
 
 test("el estado del protocolo 1 se descarta: no se migra", async () => {

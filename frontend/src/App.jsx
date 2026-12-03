@@ -64,6 +64,7 @@ function App() {
   const [hashArchivo, setHashArchivo] = useState('')
   // Vista actual: 'carga' (subir archivo), 'reporte' o 'ficha' (semana 8).
   const [vista, setVista] = useState('carga')
+  const [vistaAntesDeConfigurar, setVistaAntesDeConfigurar] = useState('carga')
   const volverACarga = () => {
     setReportData(null)
     setHashArchivo('')
@@ -71,7 +72,10 @@ function App() {
   }
   const localhost = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(window.location.hostname)
   const currentView = vista === 'configuracion' ? (
-    <Configuracion onBack={volverACarga} />
+    <Configuracion
+      onBack={() => setVista(vistaAntesDeConfigurar)}
+      destinoVolver={vistaAntesDeConfigurar === 'ficha' ? 'la ficha' : 'la carga'}
+    />
   ) : vista === 'ficha' && reportData ? (
     <FichaDeposito
       data={reportData}
@@ -107,8 +111,11 @@ function App() {
           </div>
         </div>
         <div className="encabezado-acciones">
-          {localhost && vista === 'carga' && (
-            <button className="btn-vista" onClick={() => setVista('configuracion')}>Configuración</button>
+          {localhost && (vista === 'carga' || vista === 'ficha') && (
+            <button className="btn-vista" onClick={() => {
+              setVistaAntesDeConfigurar(vista)
+              setVista('configuracion')
+            }}>Configuración</button>
           )}
           <DarkModeToggle />
         </div>

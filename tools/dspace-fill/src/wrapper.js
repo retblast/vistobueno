@@ -427,6 +427,9 @@
 		// inconsistencia.
 		const avisos = [];
 		const motivos = [];
+		if (tramite.inconsistencia) {
+			avisos.push("Hay una inconsistencia pendiente. Guarde la corrección en VistoBueno antes de confirmar.");
+		}
 		const ficha = tramite.ficha || {};
 		const tituloCanonico = (VBMapeador.valorExtraido(ficha, "dc.title") || "").trim();
 		const autoresCanonicos = VBMapeador.comoLista(
@@ -476,8 +479,20 @@
 	}
 
 	function _pintarPanel(candidato, tramite, envio) {
+		const item = tramite.deposito || tramite.item_pendiente;
+		if (item) {
+			// El ítem observado conserva la hora original mientras se corrige la ficha.
+			envio = item.handle === candidato.handle
+				? { tramite_id: tramite.tramite_id, revision: tramite.revision, timestamp: item.timestamp }
+				: null;
+		}
 		const revision = envio && envio.tramite_id === tramite.tramite_id ? envio.revision : null;
 		const evaluacion = _avisosDePanel(candidato, tramite, envio);
+		if (tramite.confirmacion_vigente && tramite.deposito?.handle === candidato.handle &&
+			!tramite.inconsistencia && evaluacion.motivos.length === 0) {
+			VBPanel.quitar(doc);
+			return;
+		}
 		VBPanel.montar(doc, {
 			tituloItem: candidato.titulo,
 			handle: candidato.handle,
@@ -490,9 +505,9 @@
 			alConfirmar: function () {
 				_confirmar(candidato, tramite, envio);
 			},
-			alMarcarInconsistencia: evaluacion.motivos.length
+			alMarcarInconsistencia: evaluacion.motivos.length && envio && envio.timestamp
 				? function () {
-						_reportarInconsistencia(candidato, tramite, evaluacion.motivos);
+					_reportarInconsistencia(candidato, tramite, evaluacion.motivos, envio);
 					}
 				: null,
 		});
@@ -559,7 +574,7 @@
 		);
 	}
 
-	function _reportarInconsistencia(candidato, tramite, motivos) {
+	function _reportarInconsistencia(candidato, tramite, motivos, envio) {
 		pedir(
 			"/ficha-pendiente/inconsistencia",
 			"POST",
@@ -568,6 +583,7 @@
 				handle: candidato.handle,
 				motivos: motivos,
 				revision_esperada: tramite.revision,
+				timestamp: envio && envio.tramite_id === tramite.tramite_id ? envio.timestamp : null,
 			},
 			function (respuesta) {
 				if (respuesta.status === 204 || respuesta.status === 200) {
@@ -600,23 +616,17 @@
 		);
 	}
 
-	function _actualizarPanel(candidato) {
-		obtenerTramite(function (tramite, motivo) {
-			if (!tramite) {
-				VBPanel.quitar(doc);
-				mostrarToast(
-					motivo === "sin_tramite"
-						? "No hay un trámite vigente en VistoBueno: prepara la ficha otra vez."
-						: "VistoBueno no responde: no se puede confirmar el depósito."
-				);
-				return;
-			}
-			_pintarPanel(candidato, tramite, _leerEnvio());
-		});
+	let lecturaPanel = 0;
+	function _firmaItem(item) {
+		return JSON.stringify([item.handle, item.titulo, item.autores || []]);
 	}
 
-	function _abrirPanel(candidato) {
+	function _actualizarPanel(candidato) {
+		const lectura = ++lecturaPanel;
+		const firma = _firmaItem(candidato);
 		obtenerTramite(function (tramite, motivo) {
+			const activo = _candidatoItem();
+			if (lectura !== lecturaPanel || !activo || _firmaItem(activo) !== firma) return;
 			if (!tramite) {
 				VBPanel.quitar(doc);
 				mostrarToast(
@@ -674,15 +684,10 @@
 		// La firma incluye los autores: la página puede publicarlos más
 		// tarde (metas de cita) y el panel debe reevaluarse cuando la
 		// evidencia cambia.
-		const firma =
-			candidato.handle +
-			"|" +
-			candidato.titulo +
-			"|" +
-			(candidato.autores || []).join("; ");
+		const firma = _firmaItem(candidato);
 		if (visto.panel === firma) return; // el panel de este ítem ya está
 		visto.panel = firma;
-		_abrirPanel(candidato);
+		_actualizarPanel(candidato);
 	}
 
 	let temporizador = null;
@@ -690,6 +695,12 @@
 		clearTimeout(temporizador);
 		temporizador = setTimeout(revisar, 300);
 	}
+
+	window.addEventListener("focus", function () {
+		if (!visto.panel) return;
+		const candidato = _candidatoItem();
+		if (candidato && _firmaItem(candidato) === visto.panel) _actualizarPanel(candidato);
+	});
 
 	// Se observa el documento entero: `citation_title` vive en <head> y el
 	// cuerpo del ítem se renderiza por separado; con solo <body> la

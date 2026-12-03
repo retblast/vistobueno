@@ -14,7 +14,9 @@ Uso:
     pytest tests/test_api_buzon.py -v
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from threading import Barrier
 
 import pytest
 from conftest import CLIENTE
@@ -401,6 +403,7 @@ class TestBuzonUnitario:
             handle=HANDLE,
             revision_esperada=0,
             motivos=["El título del ítem no coincide"],
+            timestamp=TIMESTAMP,
         )
         estado = buzon.leer_tramite()
         assert estado is not None
@@ -444,7 +447,7 @@ class TestBuzonUnitario:
         buzon = Buzon()
         primero = buzon.publicar_ficha(FICHA)
         buzon.reportar_deposito(_cuerpo_deposito(primero.tramite_id))
-        segundo = buzon.publicar_ficha(FICHA)
+        segundo = buzon.publicar_ficha(FICHA, reemplazar_tramite_id=primero.tramite_id)
         assert primero.tramite_id != segundo.tramite_id
         assert buzon.leer_deposito() is None
         with pytest.raises(TramiteNoCoincide):
@@ -614,27 +617,83 @@ class TestBuzonEndpoints:
         primero = _publicar_ficha().json()["tramite_id"]
         assert _publicar_deposito(primero).status_code == 204
 
-        segundo = _publicar_ficha().json()["tramite_id"]
+        rechazada = _publicar_ficha()
+        assert rechazada.status_code == 409
+        assert rechazada.json()["detail"] == {
+            "codigo": "tramite_protegido",
+            "tramite_id": primero,
+            "handle": HANDLE,
+            "mensaje": "Hay un ítem archivado asociado al trámite vigente.",
+        }
+        assert CLIENTE.get("/deposito").json()["tramite_id"] == primero
+        reemplazo = CLIENTE.post(f"/ficha-pendiente?reemplazar_tramite_id={primero}", json=FICHA)
+        assert reemplazo.status_code == 201
+        segundo = reemplazo.json()["tramite_id"]
         assert primero != segundo
         assert CLIENTE.get("/deposito").status_code == 404
         assert _publicar_deposito(primero).status_code == 409
+        assert (
+            CLIENTE.post(
+                f"/ficha-pendiente?reemplazar_tramite_id={primero}", json=FICHA
+            ).status_code
+            == 409
+        )
+        assert CLIENTE.get("/tramite").json()["tramite_id"] == segundo
 
-    def test_reintento_del_mismo_tramite_se_acepta(self):
+    def test_reintento_del_mismo_tramite_preserva_la_confirmacion(self, monkeypatch):
+        monkeypatch.setenv("VISTOBUENO_FIRMA", "Responsable de prueba")
         tramite_id = _publicar_ficha().json()["tramite_id"]
         assert _publicar_deposito(tramite_id).status_code == 204
-        segundo = CLIENTE.post(
-            "/deposito",
-            json=_cuerpo_deposito(
-                tramite_id,
-                handle=OTRO_HANDLE,
-                timestamp="2026-10-19T18:11:00",
-            ),
+        original = CLIENTE.get("/deposito").json()
+        assert _publicar_deposito(tramite_id).status_code == 204
+        otro = _cuerpo_deposito(tramite_id, handle=OTRO_HANDLE)
+        otra_hora = _cuerpo_deposito(tramite_id, timestamp="2026-10-19T18:11:00")
+        assert CLIENTE.post("/deposito", json=otro).status_code == 409
+        assert CLIENTE.post("/deposito", json=otra_hora).status_code == 422
+        assert CLIENTE.get("/deposito").json() == original
+        misma_uri = _cuerpo_deposito(tramite_id, handle=HANDLE + "/")
+        assert CLIENTE.post("/deposito", json=misma_uri).status_code == 204
+        assert CLIENTE.get("/deposito").json() == original
+        solicitud = {**_solicitud_papeleo(tramite_id), "handle": HANDLE + "/"}
+        assert CLIENTE.post("/fila-registro", json=solicitud).status_code == 200
+
+    def test_dos_confirmaciones_concurrentes_solo_archivan_un_item(self):
+        tramite_id = _publicar_ficha().json()["tramite_id"]
+        inicio = Barrier(2)
+
+        def confirmar(handle):
+            inicio.wait(timeout=5)
+            respuesta = CLIENTE.post("/deposito", json=_cuerpo_deposito(tramite_id, handle=handle))
+            return respuesta.status_code, handle
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            resultados = sorted(executor.map(confirmar, (HANDLE, OTRO_HANDLE)))
+
+        assert [estado for estado, _ in resultados] == [204, 409]
+        assert CLIENTE.get("/deposito").json()["handle"] == resultados[0][1]
+
+    @pytest.mark.parametrize(
+        "hora", ["2026-10-19", "2026-02-30T18:10:00", "2026-10-19T18:10:00-05:60"]
+    )
+    def test_hora_invalida_no_bloquea_el_tramite(self, hora):
+        tramite_id = _publicar_ficha().json()["tramite_id"]
+        assert (
+            CLIENTE.post("/deposito", json=_cuerpo_deposito(tramite_id, timestamp=hora)).status_code
+            == 422
         )
-        assert segundo.status_code == 204
-        leido = CLIENTE.get("/deposito").json()
-        assert leido["tramite_id"] == tramite_id
-        assert leido["handle"] == OTRO_HANDLE
-        assert leido["timestamp"] == "2026-10-19T18:11:00"
+        datos = {
+            "tramite_id": tramite_id,
+            "handle": HANDLE,
+            "revision_esperada": 0,
+            "motivos": ["Título distinto"],
+            "timestamp": hora,
+        }
+        assert CLIENTE.post("/ficha-pendiente/inconsistencia", json=datos).status_code == 422
+        estado = CLIENTE.get("/tramite").json()
+        assert estado["deposito"] is None
+        assert estado["item_pendiente"] is None
+        assert estado["inconsistencia"] is None
+        assert _publicar_deposito(tramite_id).status_code == 204
 
 
 class TestVentanasTemporales:
@@ -713,6 +772,110 @@ class TestConciliacion:
         assert _publicar_deposito(tramite_id).status_code == 204
         registro = CLIENTE.post("/fila-registro", json=_solicitud_papeleo(tramite_id, ficha))
         assert registro.status_code == 200
+
+    def test_reconciliar_rechaza_un_tramite_reemplazado(self):
+        anterior = _publicar_ficha().json()["tramite_id"]
+        vigente = _publicar_ficha().json()["tramite_id"]
+
+        respuesta = CLIENTE.post(
+            "/ficha-pendiente/reconciliar",
+            json={
+                "tramite_id": anterior,
+                "handle": HANDLE,
+                "ficha": FICHA,
+                "motivo": "Corrección de un trámite anterior",
+                "revision_esperada": 0,
+            },
+        )
+
+        assert respuesta.status_code == 409
+        tramite = CLIENTE.get("/tramite").json()
+        assert tramite["tramite_id"] == vigente
+        assert tramite["revision"] == 0
+
+    def test_reconfirmar_conserva_el_item_y_la_hora_original(self):
+        tramite_id = _publicar_ficha().json()["tramite_id"]
+        assert _publicar_deposito(tramite_id).status_code == 204
+        assert (
+            CLIENTE.post(
+                "/ficha-pendiente/reconciliar",
+                json={
+                    "tramite_id": tramite_id,
+                    "handle": HANDLE,
+                    "ficha": FICHA,
+                    "motivo": "Corrección revisada",
+                    "revision_esperada": 0,
+                },
+            ).status_code
+            == 200
+        )
+
+        otro_item = _cuerpo_deposito(
+            tramite_id, revision=1, handle="https://hdl.handle.net/20.500.14414/123"
+        )
+        otra_hora = _cuerpo_deposito(tramite_id, revision=1, timestamp="2026-10-19T18:11:00")
+        assert CLIENTE.post("/deposito", json=otro_item).status_code == 409
+        assert CLIENTE.post("/deposito", json=otra_hora).status_code == 422
+        assert not CLIENTE.get("/tramite").json()["confirmacion_vigente"]
+        assert _publicar_deposito(tramite_id, revision=1).status_code == 204
+        assert CLIENTE.get("/deposito").json()["timestamp"] == TIMESTAMP
+
+    def test_inconsistencia_previa_conserva_item_y_hora_hasta_confirmar(self):
+        tramite_id = _publicar_ficha().json()["tramite_id"]
+        marca = {
+            "tramite_id": tramite_id,
+            "handle": HANDLE + "/",
+            "motivos": ["Título distinto"],
+            "revision_esperada": 0,
+        }
+        assert CLIENTE.post("/ficha-pendiente/inconsistencia", json=marca).status_code == 422
+        assert (
+            CLIENTE.post(
+                "/ficha-pendiente/inconsistencia", json={**marca, "timestamp": TIMESTAMP}
+            ).status_code
+            == 204
+        )
+        estado = CLIENTE.get("/tramite").json()
+        assert estado["item_pendiente"] == {"handle": HANDLE, "timestamp": TIMESTAMP}
+        assert estado["deposito"] is None
+        assert CLIENTE.get("/ficha-pendiente").status_code == 404
+        assert _publicar_ficha().status_code == 409
+        assert _publicar_deposito(tramite_id).status_code == 409
+
+        correccion = {
+            "tramite_id": tramite_id,
+            "handle": OTRO_HANDLE,
+            "revision_esperada": 0,
+            "ficha": FICHA,
+            "motivo": "Título revisado",
+        }
+        assert CLIENTE.post("/ficha-pendiente/reconciliar", json=correccion).status_code == 409
+        correccion["handle"] = HANDLE + "/"
+        conciliada = CLIENTE.post("/ficha-pendiente/reconciliar", json=correccion)
+        assert conciliada.status_code == 200
+        assert conciliada.json()["handle"] == HANDLE
+        corregido = CLIENTE.get("/tramite").json()
+        assert corregido["item_pendiente"] == estado["item_pendiente"]
+        assert corregido["inconsistencia"] is None
+        assert CLIENTE.get("/deposito").status_code == 404
+        assert (
+            CLIENTE.post(
+                "/deposito", json=_cuerpo_deposito(tramite_id, revision=1, handle=OTRO_HANDLE)
+            ).status_code
+            == 409
+        )
+        assert (
+            CLIENTE.post(
+                "/deposito",
+                json=_cuerpo_deposito(tramite_id, revision=1, timestamp="2026-10-19T18:11:00"),
+            ).status_code
+            == 422
+        )
+        assert _publicar_deposito(tramite_id, revision=1).status_code == 204
+        confirmado = CLIENTE.get("/tramite").json()
+        assert confirmado["item_pendiente"] is None
+        assert confirmado["deposito"]["timestamp"] == TIMESTAMP
+        assert CLIENTE.get("/ficha-pendiente").status_code == 404
 
     def test_correccion_previa_a_confirmacion(self, monkeypatch):
         """Autor canónico incorrecto → ítem corregido → conciliar → confirmar."""

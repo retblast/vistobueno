@@ -318,6 +318,13 @@ class InconsistenciaAPI(BaseModel):
     reportada_en: datetime = Field(..., description="Momento del reporte (UTC)")
 
 
+class ItemPendienteAPI(BaseModel):
+    """Ítem observado que todavía requiere confirmación explícita."""
+
+    handle: str
+    timestamp: str
+
+
 class DepositoReportado(BaseModel):
     """Cuerpo de POST /deposito (v1.14.0): confirmación explícita.
 
@@ -460,6 +467,9 @@ class TramiteLeido(BaseModel):
     deposito: DepositoRecibido | None = Field(
         default=None, description="Confirmación de depósito, si existe"
     )
+    item_pendiente: ItemPendienteAPI | None = Field(
+        default=None, description="Ítem observado antes de la primera confirmación"
+    )
     publicada_en: datetime = Field(..., description="Publicación original (UTC)")
     autofill_hasta: datetime = Field(..., description="Fin de la ventana de autorelleno (UTC)")
     retenido_hasta: datetime = Field(..., description="Fin de la retención del trámite (UTC)")
@@ -531,6 +541,9 @@ class InconsistenciaRequest(BaseModel):
         ...,
         min_length=1,
         description="Motivos legibles; al menos uno",
+    )
+    timestamp: str | None = Field(
+        default=None, description="Hora original del clic en Depositar, si está disponible"
     )
     revision_esperada: int = Field(
         ..., ge=0, description="Revisión sobre la que se observó la divergencia"

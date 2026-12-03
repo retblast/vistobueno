@@ -585,8 +585,13 @@ class TestEndpointConstancia:
                 if tomada:
                     validator.api._SEMAFORO_PAPELES.release()
 
-    def test_timestamp_invalido_es_422(self):
-        solicitud = _solicitud(timestamp="ayer")
+    def test_timestamp_invalido_en_el_estado_retenido_es_422(self, monkeypatch):
+        solicitud = _solicitud()
+        estado = validator.api._BUZON.leer_tramite()
+        assert estado is not None and estado.deposito is not None
+        estado.deposito["timestamp"] = "ayer"
+        monkeypatch.setattr(validator.api._BUZON, "leer_tramite", lambda: estado)
+        solicitud["timestamp"] = "ayer"
         respuesta = CLIENTE.post("/constancia", json=solicitud)
         assert respuesta.status_code == 422
         assert "Timestamp inválido" in respuesta.json()["detail"]
